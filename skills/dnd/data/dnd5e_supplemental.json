@@ -1,7 +1,10 @@
 {
   "_meta": {
     "description": "Supplemental entries for non-SRD content used in active campaigns",
-    "sources": ["Xanathar's Guide to Everything", "Player's Handbook (Thief Archetype)"]
+    "sources": [
+      "Xanathar's Guide to Everything",
+      "Player's Handbook (Thief Archetype)"
+    ]
   },
   "spells": [
     {
@@ -11,14 +14,93 @@
       "school": "Necromancy",
       "casting_time": "1 action",
       "range": "60 feet",
-      "components": ["V", "S"],
+      "components": [
+        "V",
+        "S"
+      ],
       "duration": "Instantaneous",
       "concentration": false,
       "ritual": false,
-      "classes": ["Cleric", "Warlock", "Wizard"],
+      "classes": [
+        "Cleric",
+        "Warlock",
+        "Wizard"
+      ],
       "description": "You point at one creature you can see within range, and the sound of a dolorous bell fills the air around it for a moment. The target must succeed on a Wisdom saving throw or take 1d8 necrotic damage. If the target is missing any of its hit points, it instead takes 1d12 necrotic damage.\n\nThe spell's damage increases by one die when you reach 5th level (2d8 or 2d12), 11th level (3d8 or 3d12), and 17th level (4d8 or 4d12).",
       "source": "Xanathar's Guide to Everything, p. 169",
       "wikidot_url": "https://dnd5e.wikidot.com/spell:toll-the-dead"
+    },
+    {
+      "name": "Spell save DC:",
+      "index": "spell-save-dc",
+      "description": "See full description at https://dnd5e.wikidot.com/spell:spell-save-dc",
+      "source": "dnd5e.wikidot.com (auto-fetched)",
+      "wikidot_url": "https://dnd5e.wikidot.com/spell:spell-save-dc",
+      "level": 0,
+      "school": ""
+    },
+    {
+      "name": "Spell attack:",
+      "index": "spell-attack",
+      "description": "See full description at https://dnd5e.wikidot.com/spell:spell-attack",
+      "source": "dnd5e.wikidot.com (auto-fetched)",
+      "wikidot_url": "https://dnd5e.wikidot.com/spell:spell-attack",
+      "level": 0,
+      "school": ""
+    },
+    {
+      "name": "Focus:",
+      "index": "focus",
+      "description": "See full description at https://dnd5e.wikidot.com/spell:focus",
+      "source": "dnd5e.wikidot.com (auto-fetched)",
+      "wikidot_url": "https://dnd5e.wikidot.com/spell:focus",
+      "level": 0,
+      "school": ""
+    },
+    {
+      "name": "Damage",
+      "index": "damage",
+      "description": "See full description at https://dnd5e.wikidot.com/spell:damage",
+      "source": "dnd5e.wikidot.com (auto-fetched)",
+      "wikidot_url": "https://dnd5e.wikidot.com/spell:damage",
+      "level": 0,
+      "school": ""
+    },
+    {
+      "name": "Notes",
+      "index": "notes",
+      "description": "See full description at https://dnd5e.wikidot.com/spell:notes",
+      "source": "dnd5e.wikidot.com (auto-fetched)",
+      "wikidot_url": "https://dnd5e.wikidot.com/spell:notes",
+      "level": 0,
+      "school": ""
+    },
+    {
+      "name": "Hunting sickle",
+      "index": "hunting-sickle",
+      "description": "See full description at https://dnd5e.wikidot.com/spell:hunting-sickle",
+      "source": "dnd5e.wikidot.com (auto-fetched)",
+      "wikidot_url": "https://dnd5e.wikidot.com/spell:hunting-sickle",
+      "level": 0,
+      "school": ""
+    },
+    {
+      "name": "Starry Wisp",
+      "index": "starry-wisp",
+      "description": "See full description at https://dnd5e.wikidot.com/spell:starry-wisp",
+      "source": "dnd5e.wikidot.com (auto-fetched)",
+      "wikidot_url": "https://dnd5e.wikidot.com/spell:starry-wisp",
+      "level": 0,
+      "school": ""
+    },
+    {
+      "name": "Thorn Whip",
+      "index": "thorn-whip",
+      "description": "Source: Player's Handbook\n\nTransmutation cantrip\n\nCasting Time: 1 action\n\nRange: 30 feet\n\nComponents: V, S, M (the stem of a plant with thorns)\n\nDuration: Instantaneous\n\nYou create a long, vine-like whip covered in thorns that lashes out at your command toward a creature in range. Make a melee spell attack against the target. If the attack hits, the creature takes 1d6 piercing damage, and if the creature is Large or smaller, you pull the creature up to 10 feet closer to you.\n\nAt Higher Levels. This spell\u2019s damage increases by 1d6 when you reach 5th level (2d6), 11th level (3d6), and 17th level (4d6).\n\nSpell Lists. Artificer, Druid",
+      "source": "dnd5e.wikidot.com (auto-fetched)",
+      "wikidot_url": "https://dnd5e.wikidot.com/spell:thorn-whip",
+      "level": 0,
+      "school": ""
     }
   ],
   "features": [
@@ -27,7 +109,7 @@
       "index": "circle-of-spores",
       "class": "Druid",
       "level_req": 2,
-      "description": "The Circle of Spores druid views living and dead matter as interconnected parts of the same cycle of life. Death is not an end but a transition — the spores of decay become the seeds of new growth. Druids of this circle harness that connection, animating the recently dead and infecting living creatures with transformative fungal growth.\n\nSpells always prepared (Circle Spells): Blindness/Deafness (2nd), Gentle Repose (2nd).",
+      "description": "The Circle of Spores druid views living and dead matter as interconnected parts of the same cycle of life. Death is not an end but a transition \u2014 the spores of decay become the seeds of new growth. Druids of this circle harness that connection, animating the recently dead and infecting living creatures with transformative fungal growth.\n\nSpells always prepared (Circle Spells): Blindness/Deafness (2nd), Gentle Repose (2nd).",
       "source": "Xanathar's Guide to Everything, p. 23",
       "wikidot_url": "https://dnd5e.wikidot.com/druid:circle-of-spores"
     },
@@ -75,6 +157,22 @@
       "description": "When you choose this archetype at 3rd level, you gain the ability to climb faster than normal; climbing no longer costs you extra movement.\n\nIn addition, when you make a running jump, the distance you cover increases by a number of feet equal to your Dexterity modifier.",
       "source": "Player's Handbook, p. 97 (Thief Archetype)",
       "wikidot_url": "https://dnd5e.wikidot.com/rogue:second-story-work"
+    },
+    {
+      "name": "Elf (Wood Elf) Species",
+      "index": "elf-wood-elf-species",
+      "description": "See full description at https://dnd5e.wikidot.com/elf-wood-elf-species",
+      "source": "dnd5e.wikidot.com (auto-fetched)",
+      "wikidot_url": "https://dnd5e.wikidot.com/elf-wood-elf-species",
+      "class": ""
+    },
+    {
+      "name": "Guide Background",
+      "index": "guide-background",
+      "description": "See full description at https://dnd5e.wikidot.com/guide-background",
+      "source": "dnd5e.wikidot.com (auto-fetched)",
+      "wikidot_url": "https://dnd5e.wikidot.com/guide-background",
+      "class": ""
     }
   ]
 }
