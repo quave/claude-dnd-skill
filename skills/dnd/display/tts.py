@@ -16,6 +16,13 @@ narration.
 
 stdlib only — no requests, no google-cloud-sdk, no dependencies.
 Setup walkthrough: docs/SKILL-tts.md.
+
+Synthesized clips are cached on disk (both backends), keyed by a hash of
+(backend or model, voice, style, text), so replaying a block plays the saved
+clip. Default location <runtime>/tts-cache (DND_TTS_CACHE_DIR moves it);
+bounded by DND_TTS_CACHE_MB (default 200), oldest clips evicted first.
+(Upstream v2.7.0 added a Gemini-only cache with the same purpose; this
+fork keeps its own, which predates it and also covers Kokoro.)
 """
 
 from __future__ import annotations
@@ -587,7 +594,8 @@ def _cli() -> int:
     print(f"Text:  {args.text!r}")
     print("Calling TTS…")
     try:
-        pcm = synthesize_strict(args.text, args.voice)
+        # --test checks the key and the API, so it never answers from cache.
+        pcm = synthesize_strict(args.text, args.voice, use_cache=False)
     except TtsError as e:
         print(f"  FAIL ({e.kind}): {e}")
         return 1
