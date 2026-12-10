@@ -587,7 +587,7 @@ def _usage_add(chars: int) -> int:
         try:
             path = _usage_path()
             if fcntl is not None:
-                lock = open(path.with_name(path.name + ".lock"), "a")
+                lock = open(path.with_name(path.name + ".lock"), "a", encoding="utf-8")
                 fcntl.flock(lock, fcntl.LOCK_EX)
             data = _usage_read(path)
             total = _usage_of(data, day) + max(0, int(chars))
