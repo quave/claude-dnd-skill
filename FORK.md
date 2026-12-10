@@ -72,4 +72,4 @@ Steps 1–4 are done. The user chose to cut over during the end of session 25; t
 ## Updating from upstream
 `git fetch upstream --tags && git merge vX.Y.Z` on `pale-tithe`, resolve, run the tests, smoke-test on 5051, then cut over between sessions.
 
-Commits so far carry the global git identity (work e-mail). Before pushing to a personal GitHub fork, decide whether to set a personal `user.email` here and rewrite the authors.
+Commit identity: this clone sets `user.email` to the GitHub noreply address `598298+quave@users.noreply.github.com`. The earlier commits were rewritten to it on 2026-12-10, before any push.
