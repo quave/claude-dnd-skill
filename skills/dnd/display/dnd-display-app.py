@@ -18,6 +18,10 @@ Endpoints:
     POST /player-input/unstage → remove a staged action
     POST /player-input/skip    → skip a character's turn (stages + readies a skip entry)
     GET  /srd-lookup           → look up a spell/item/feature/condition by name
+    GET  /journal/events       → <campaign>/events.md (phone Journal → Events)
+    GET  /journal/maps         → JSON list of map images (phone Journal → Maps & plans)
+    GET  /journal/map/<path>   → one map image (allowlisted, campaign dir only)
+    GET  /journal/shops        → visited shops from <campaign>/shops.md, (DM) lines stripped
 """
 
 import hmac
@@ -170,6 +174,27 @@ def _rate_ok(ip: str) -> bool:
             return False
         bucket.append(now)
         _rate_buckets[ip] = bucket
+    return True
+
+
+# /tts has its own bucket: local requests (127.0.0.1 / ::1) are not limited
+# (the display machine itself; audio is cached on disk so replays are free),
+# remote devices get 60 syntheses per minute, separate from the write bucket.
+_tts_buckets: dict[str, list] = {}
+_TTS_RATE_MAX = 60
+_LOCAL_IPS = {"127.0.0.1", "::1", "::ffff:127.0.0.1"}
+
+
+def _tts_rate_ok(ip: str) -> bool:
+    if ip in _LOCAL_IPS:
+        return True
+    now = _time.time()
+    with _rate_lock:
+        bucket = [t for t in _tts_buckets.get(ip, []) if now - t < _RATE_WINDOW]
+        if len(bucket) >= _TTS_RATE_MAX:
+            return False
+        bucket.append(now)
+        _tts_buckets[ip] = bucket
     return True
 
 
@@ -372,6 +397,19 @@ def _staged_snapshot() -> dict:
     return {k: {"text": v["text"], "ready": v["ready"]} for k, v in _staged.items()}
 
 
+def _queue_append(content: str) -> None:
+    """Append lines to .input_queue (create if missing) so a phone roll and a
+    typed action that land before the DM drains the file don't overwrite each other."""
+    prefix = ""
+    try:
+        if os.path.exists(QUEUE_FILE) and os.path.getsize(QUEUE_FILE) > 0:
+            prefix = "\n"
+    except Exception:
+        pass
+    with open(QUEUE_FILE, "a", encoding="utf-8") as f:
+        f.write(prefix + content)
+
+
 def _check_auto_trigger() -> None:
     """Move staged-and-ready actions into the DM-gated queue file (.input_queue).
 
@@ -391,11 +429,14 @@ def _check_auto_trigger() -> None:
         char_names = list(_staged.keys())
         lines      = [f'[{c}]: {e["text"]}' for c, e in _staged.items()]
         content    = "\n".join(lines)
+        fired      = [(c, e["text"]) for c, e in _staged.items()]
         _staged.clear()
 
+    for c, t in fired:
+        _game_log(c, t)
+
     try:
-        with open(QUEUE_FILE, "w", encoding="utf-8") as f:
-            f.write(content)
+        _queue_append(content)
     except Exception:
         char_names = []
 
@@ -412,6 +453,64 @@ def _token_ok() -> bool:
         return True   # localhost mode — no token required
     provided = request.headers.get("X-DND-Token", "")
     return hmac.compare_digest(provided, _lan_token)
+
+
+def _active_camp_dir():
+    """Return the active campaign directory (pathlib.Path) or None.
+
+    Same allowlist as /journal — CAMP_FILE is writable within the trust boundary.
+    """
+    try:
+        camp = open(CAMP_FILE, encoding="utf-8").read().strip()
+    except Exception:
+        camp = ""
+    camp = re.sub(r"[^A-Za-z0-9_-]", "", camp)[:50]
+    if not camp:
+        return None
+    camp_dir = _find_campaign(camp)
+    return camp_dir if camp_dir.is_dir() else None
+
+
+# ─── Auto game log (<campaign>/transcripts/current.md) ───────────────────────
+# Every narration / NPC / dice chunk and every committed player input is
+# appended verbatim with a local timestamp and speaker label. send.py splits
+# long bodies into several /chunk POSTs fired back-to-back, so consecutive
+# pieces from the same speaker within _GAME_LOG_MERGE_SECS are appended to the
+# previous entry instead of opening a new one (one entry per message).
+# Never raises — a failed write must not break the request.
+_GAME_LOG_MERGE_SECS = 2.0
+_game_log_lock = threading.Lock()
+_game_log_last: dict = {"path": None, "speaker": None, "ts": 0.0}
+
+
+def _game_log(speaker: str, text: str, mergeable: bool = False) -> None:
+    try:
+        text = (text or "").strip()
+        if not text:
+            return
+        camp_dir = _active_camp_dir()
+        if camp_dir is None:
+            return
+        logs_dir = camp_dir / "transcripts"
+        logs_dir.mkdir(exist_ok=True)
+        path = logs_dir / "current.md"
+        now = _time.time()
+        with _game_log_lock:
+            last = _game_log_last
+            cont = (mergeable and last["path"] == str(path) and last["speaker"] == speaker
+                    and now - last["ts"] < _GAME_LOG_MERGE_SECS and path.exists())
+            if cont:
+                block = f"{text}\n\n"
+            else:
+                stamp = _time.strftime("%Y-%m-%d %H:%M:%S", _time.localtime(now))
+                block = f"**[{stamp}] {speaker}:**\n\n{text}\n\n"
+                if not path.exists():
+                    block = f"# Game log — {camp_dir.name}\n\n" + block
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(block)
+            last.update(path=str(path), speaker=speaker if mergeable else None, ts=now)
+    except Exception:
+        pass
 
 
 app = Flask(__name__)
@@ -1452,6 +1551,15 @@ def chunk():
     _persist_log()
     _persist_tail()
     _broadcast(payload)
+
+    # Game log: narration, NPC lines and DM-side dice. Player/action echoes are
+    # skipped — the player's own input is logged where it is committed.
+    if is_npc:
+        _game_log(str(data["npc"])[:80] or "NPC", cleaned, mergeable=True)
+    elif is_dice:
+        _game_log("DM (roll)", cleaned, mergeable=True)
+    elif not (is_action or is_player or is_tutor):
+        _game_log("Narration", cleaned, mergeable=True)
     return "", 204
 
 
@@ -1589,6 +1697,23 @@ def stats():
                     existing_players.append(
                         {k: v for k, v in incoming.items() if k not in _MUTATION_KEYS}
                     )
+
+        # remove_players: ["Name", ...] drops just those entries (exact name,
+        # case-insensitive) and leaves every other player untouched — the safe
+        # way to retire one companion without --replace-players.
+        if data.get("remove_players"):
+            _rm = data["remove_players"]
+            if isinstance(_rm, str):
+                _rm = [_rm]
+            _rm_lower = {str(n).strip().lower() for n in _rm if str(n).strip()}
+            if _rm_lower:
+                before = _current_stats.get("players", [])
+                kept = [p for p in before
+                        if str(p.get("name", "")).strip().lower() not in _rm_lower]
+                removed = [p.get("name") for p in before if p not in kept]
+                _current_stats["players"] = kept
+                print(f"[stats] remove_players: removed {removed or 'nothing'}",
+                      file=sys.stderr)
 
         # turn_order replaces entirely (None = clear); also ticks round-based effects
         _effect_expire_events: list[dict] = []
@@ -1939,14 +2064,16 @@ def tts_synthesize():
 
     Body: {"text": str, "voice": str (optional)}
     Response: raw L16 PCM bytes, Content-Type: audio/L16;codec=pcm;rate=24000
-    Failures: 503 (no key / module unavailable), 400 (bad input), 502 (upstream)
+    Failures: 503 (no key / module unavailable), 400 (bad input),
+    429 (X-TTS-Reason: rate | quota), 502 (upstream). Audio is cached on disk
+    (tts.py), so replays/reloads do not spend Gemini quota.
     """
     if _tts is None:
         return "TTS module unavailable", 503
     if not _token_ok():
         return "Forbidden", 403
-    if not _rate_ok(request.remote_addr or "?"):
-        return "Rate limited", 429
+    if not _tts_rate_ok(request.remote_addr or "?"):
+        return Response("Rate limited", status=429, headers={"X-TTS-Reason": "rate"})
     data = request.get_json(silent=True) or {}
     text = (data.get("text") or "").strip()
     voice = (data.get("voice") or _tts.DEFAULT_VOICE).strip()
@@ -1959,15 +2086,28 @@ def tts_synthesize():
     if _tts.key_source() == "unset":
         return "TTS not configured (see docs/SKILL-tts.md)", 503
     try:
-        pcm = _tts.synthesize_strict(text, voice)
+        pcm, model, cached = _tts.synthesize_info(text, voice)
     except _tts.TtsError as e:
-        return f"TTS upstream: {e}", 502
+        kind = getattr(e, "kind", "error")
+        print(f"[tts] FAIL voice={voice} chars={len(text)} kind={kind}: {e}",
+              file=sys.stderr, flush=True)
+        if kind == "quota":
+            return Response(
+                "TTS quota exhausted for all models", status=429,
+                headers={"X-TTS-Reason": "quota",
+                         "Retry-After": str(getattr(e, "retry_after", 0) or 60)})
+        return Response(f"TTS upstream: {e}", status=502,
+                        headers={"X-TTS-Reason": "upstream"})
+    print(f"[tts] ok voice={voice} model={model} cache={'hit' if cached else 'miss'} "
+          f"chars={len(text)} bytes={len(pcm)}", file=sys.stderr, flush=True)
     return Response(
         pcm,
         mimetype="audio/L16;codec=pcm;rate=24000",
         headers={
             "X-Audio-Chars": str(len(text)),
             "X-Audio-Voice": voice,
+            "X-Audio-Model": model,
+            "X-TTS-Cache": "hit" if cached else "miss",
             "Cache-Control": "no-store",
         },
     )
@@ -2099,6 +2239,7 @@ def player_input():
 
     _persist_input_queue()
     _broadcast({"pending_input": current})
+    _game_log(character, text)
     return "", 204
 
 
@@ -2174,6 +2315,12 @@ def player_dice():
     _persist_log()
     _persist_tail()
     _broadcast(payload)
+    _game_log(f"{character} (roll)", text)
+    # Phone rolls also reach the DM's autorun loop, not only the display feed.
+    try:
+        _queue_append(f"[{character}] (roll): {text}")
+    except Exception:
+        pass
 
     # Correlate against any pending DM request. Case-insensitive match on the
     # character name — drop them from the request's expected-rollers set.
@@ -2409,6 +2556,201 @@ def get_journal():
     resp = Response(body, mimetype="text/markdown")
     resp.headers["X-Journal-Title"] = re.sub(r"[^\x20-\x7E]", "", path.stem)[:80]
     resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@app.route("/journal/events", methods=["GET"])
+def get_journal_events():
+    """Return <campaign>/events.md (one-line-per-event log) as text/markdown.
+
+    Only this one fixed filename is served — no other .md file in the campaign
+    folder (state/world/npcs hold DM secrets) is reachable from here.
+    """
+    if not _token_ok():
+        return "Forbidden", 403
+    camp_dir = _active_camp_dir()
+    if camp_dir is None:
+        return "No active campaign", 404
+    path = camp_dir / "events.md"
+    if not path.is_file():
+        return "No events logged yet", 404
+    try:
+        body = _read_text(path)
+    except Exception as e:
+        return f"Read error: {e}", 500
+    resp = Response(body, mimetype="text/markdown")
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+_VISITED_RE = re.compile(r"(?<![\w-])visited\b", re.I)
+_NOT_VISITED_RE = re.compile(r"\b(?:not|none|never)\s+visited\b", re.I)
+_VISITED_MARK_RE = re.compile(r"\s*[\u2014\u2013-]+\s*\*?\s*(?:not\s+|none\s+)?visited\b[^*]*\*?\s*$", re.I)
+
+
+def _filter_shops(text: str) -> str:
+    """Player-safe view of shops.md.
+
+    Keeps only `### ` shop sections whose heading says "visited" (not "not
+    visited"), each under its `## ` region heading (dropped when no visited
+    shop survives under it). The preamble before the first `## `, `# ` part
+    headings (DM prep framing), region intro text, every other section and
+    every line containing "(DM)" are dropped; " — *visited…*" markers are
+    stripped from headings.
+    """
+    def visited(h):
+        return bool(_VISITED_RE.search(h)) and not _NOT_VISITED_RE.search(h)
+
+    def clean_heading(h):
+        return _VISITED_MARK_RE.sub("", h.rstrip())
+
+    lines = text.splitlines()
+    # Skip YAML frontmatter if present.
+    if lines and lines[0].strip() == "---":
+        for i in range(1, len(lines)):
+            if lines[i].strip() == "---":
+                lines = lines[i + 1:]
+                break
+    out = []
+    region = None      # pending "## " heading (not yet emitted)
+    keep = False       # inside a visited "### " section
+    seen_region = False
+    for ln in lines:
+        if ln.startswith("# "):
+            region, keep = None, False
+            continue
+        if ln.startswith("## "):
+            seen_region = True
+            region, keep = clean_heading(ln), False
+            continue
+        if not seen_region:
+            continue
+        if ln.startswith("### "):
+            keep = visited(ln)
+            if keep:
+                if region is not None:
+                    out += [region, ""]
+                    region = None
+                out.append(clean_heading(ln))
+            continue
+        if keep and "(DM)" not in ln:
+            out.append(ln)
+    # Tidy: drop horizontal rules, collapse blank runs.
+    res = []
+    for ln in out:
+        if ln.strip() in ("---", "***", "___"):
+            continue
+        if not ln.strip() and (not res or not res[-1].strip()):
+            continue
+        if ln.startswith("#") and res and res[-1].strip():
+            res.append("")
+        res.append(ln)
+    return "\n".join(res).strip() + ("\n" if res else "")
+
+
+@app.route("/journal/shops", methods=["GET"])
+def get_journal_shops():
+    """Return the visited shops from <campaign>/shops.md as text/markdown.
+
+    Only this one fixed filename is read, and it is filtered server-side
+    (_filter_shops) so unvisited shops and (DM) lines never leave the machine.
+    """
+    if not _token_ok():
+        return "Forbidden", 403
+    camp_dir = _active_camp_dir()
+    if camp_dir is None:
+        return "No active campaign", 404
+    path = camp_dir / "shops.md"
+    if not path.is_file():
+        return "No shops yet", 404
+    try:
+        body = _filter_shops(_read_text(path))
+    except Exception as e:
+        return f"Read error: {e}", 500
+    if not body.strip():
+        return "No shops visited yet", 404
+    resp = Response(body, mimetype="text/markdown")
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+_MAP_EXTS = {".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg",
+             ".jpeg": "image/jpeg", ".webp": "image/webp"}
+
+
+def _list_maps(camp_dir) -> dict:
+    """Map relative path → absolute Path for every servable map image.
+
+    Campaign root: image files whose name contains "map". Plus every image
+    under <campaign>/maps/. Nothing else (art/ etc.) is ever listed; symlinks
+    are skipped and the resolved file must be an image inside the campaign dir.
+    """
+    out: dict = {}
+    root = camp_dir.resolve()
+    cands = []
+    try:
+        cands += [p for p in camp_dir.iterdir() if "map" in p.name.lower()]
+    except Exception:
+        pass
+    maps_dir = camp_dir / "maps"
+    if maps_dir.is_dir():
+        try:
+            cands += list(maps_dir.rglob("*"))
+        except Exception:
+            pass
+    for p in cands:
+        try:
+            if (p.name.startswith(".") or p.is_symlink() or not p.is_file()
+                    or p.suffix.lower() not in _MAP_EXTS):
+                continue
+            real = p.resolve()
+            if (not real.is_relative_to(root) or real.suffix.lower() not in _MAP_EXTS
+                    or real.is_relative_to(root / "art")):
+                continue
+            out[p.relative_to(camp_dir).as_posix()] = real
+        except Exception:
+            continue
+    return out
+
+
+@app.route("/journal/maps", methods=["GET"])
+def get_journal_maps():
+    """List map images for the phone's Journal → Maps & plans view (JSON)."""
+    if not _token_ok():
+        return "Forbidden", 403
+    camp_dir = _active_camp_dir()
+    if camp_dir is None:
+        return jsonify([]), 200
+    maps = _list_maps(camp_dir)
+    items = []
+    for rel, real in maps.items():
+        try:
+            st = real.stat()
+        except Exception:
+            continue
+        items.append({"path": rel, "name": real.stem, "size": st.st_size, "mtime": st.st_mtime})
+    items.sort(key=lambda m: (m["path"].startswith("maps/"), m["path"].lower()))
+    resp = jsonify(items)
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@app.route("/journal/map/<path:rel>", methods=["GET"])
+def get_journal_map(rel):
+    """Serve one map image. Only paths returned by _list_maps are allowed —
+    the request path is looked up in that allowlist, never joined onto disk."""
+    if not _token_ok():
+        return "Forbidden", 403
+    camp_dir = _active_camp_dir()
+    if camp_dir is None:
+        return "No active campaign", 404
+    real = _list_maps(camp_dir).get(rel)
+    if real is None:
+        return "Not found", 404
+    resp = send_from_directory(str(real.parent), real.name,
+                               mimetype=_MAP_EXTS[real.suffix.lower()], max_age=0)
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; img-src data:"
     return resp
 
 

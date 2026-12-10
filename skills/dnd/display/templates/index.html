@@ -43,6 +43,8 @@
       // data-skin to their own id. Overlays set data-skin to base AND
       // data-variant to variant — mirrored in _apply() so the anti-FOUC and
       // the picker stay in lockstep.
+      // Local patch: ?skin=<id> picks (and remembers) a style; used to test a skin in a fresh browser.
+      try { var qsSkin = new URLSearchParams(window.location.search).get('skin'); if (qsSkin) window.localStorage.setItem('dnd-skin', qsSkin); } catch (e) {}
       var skId = window.localStorage.getItem('dnd-skin');
       var sk = null;
       for (var i = 0; i < window._SKINS.length; i++) {
@@ -883,6 +885,13 @@
   .sm-divider {
     height: 1px; background: rgba(180,140,60,0.12); margin: 15px 0;
   }
+  .sm-charfile h1 { font-size: 1.3em; margin: 10px 0 6px; }
+  .sm-charfile h2 { font-size: 1.12em; margin: 12px 0 6px; color: rgba(220,200,160,0.95); }
+  .sm-charfile h3 { font-size: 1em; margin: 10px 0 4px; }
+  .sm-charfile p, .sm-charfile li { line-height: 1.45; }
+  .sm-charfile ul, .sm-charfile ol { margin: 4px 0 8px 18px; padding: 0; }
+  .sm-charfile table { border-collapse: collapse; width: 100%; margin: 6px 0; font-size: 0.92em; }
+  .sm-charfile th, .sm-charfile td { border: 1px solid rgba(220,200,160,0.18); padding: 3px 6px; text-align: left; }
   .sm-section-title {
     font-family: 'Cinzel', serif; font-size: 11px;
     letter-spacing: 3px; text-transform: uppercase;
@@ -1837,6 +1846,23 @@
     padding: 5px 9px;
   }
   #journal-head button:hover { color: #f4e2a8; border-color: rgba(210,170,80,0.85); }
+  /* Obsidian [[wikilinks]] render as plain label text (see _renderMarkdown) */
+  .wl { text-decoration: underline dotted rgba(220,185,100,0.55); text-underline-offset: 3px; }
+  /* TV Journal view switcher (Notes / Events / Prices / Maps & plans) */
+  #journal-views { display: flex; gap: 8px; padding: 10px 18px 6px; }
+  .jv-view {
+    flex: 1 1 0; padding: 6px 8px; cursor: pointer;
+    background: transparent; color: #b8a26a;
+    border: 1px solid rgba(180,140,60,0.35); border-radius: 16px;
+    font-family: 'Cinzel', serif; font-size: 12px; letter-spacing: 1px;
+  }
+  .jv-view:hover { color: #f4e2a8; }
+  .jv-view.active { color: #f4e2a8; background: rgba(180,140,60,0.18); border-color: rgba(220,180,90,0.85); }
+  #journal-events ul { list-style: none; padding: 0; margin: 0; }
+  #journal-events li { padding: 6px 0; margin: 0; border-bottom: 1px solid rgba(180,140,60,0.12); }
+  #journal-maps:not([hidden]) {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px;
+  }
   #journal-status { padding: 0 18px; font-size: 13px; color: #b8a26a; font-style: italic; }
   #journal-status:empty { display: none; }
   #journal-body { flex: 1; overflow-y: auto; padding: 8px 22px 40px; font-size: 15px; line-height: 1.55; }
@@ -2202,14 +2228,87 @@
   }
   body.input-only #np-status { color: rgba(180,140,60,0.5); font-style: italic; text-align: center; padding: 8px 0; }
   body.input-only #np-status:empty { display: none; }
-  body.input-only #np-body blockquote {
+  body.input-only :is(#np-body, #ns-body) blockquote {
     margin: 8px 0 12px; padding: 6px 10px;
     border-left: 3px solid rgba(180,140,60,0.55); background: rgba(255,240,200,0.04);
   }
-  body.input-only #np-body ol { padding-left: 22px; margin: 4px 0 10px; }
-  body.input-only #np-body ol > li::before { content: none; }
-  body.input-only #np-body ol > li { padding-left: 2px; }
-  body.input-only #np-body hr { border: none; border-top: 1px solid rgba(180,140,60,0.25); margin: 14px 0; }
+  body.input-only :is(#np-body, #ns-body) ol { padding-left: 22px; margin: 4px 0 10px; }
+  body.input-only :is(#np-body, #ns-body) ol > li::before { content: none; }
+  body.input-only :is(#np-body, #ns-body) ol > li { padding-left: 2px; }
+  body.input-only :is(#np-body, #ns-body) hr { border: none; border-top: 1px solid rgba(180,140,60,0.25); margin: 14px 0; }
+
+  /* Journal view switcher (Notes / Events / Maps & plans) — sticks to the top of the pane. */
+  #np-views { display: none; }
+  body.input-only #np-views {
+    display: flex; gap: 6px;
+    position: sticky; top: -12px; z-index: 2;
+    margin: -12px -14px 8px; padding: 10px 14px 8px;
+    background: rgba(12,9,4,0.96);
+    border-bottom: 1px solid rgba(180,140,60,0.18);
+  }
+  body.input-only .np-view {
+    flex: 1 1 0; min-height: 36px; padding: 6px 4px;
+    background: transparent; color: #b8a26a;
+    border: 1px solid rgba(180,140,60,0.35); border-radius: 18px;
+    font: 700 12px/1.1 ui-monospace, monospace; letter-spacing: 0.04em;
+    cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  }
+  body.input-only .np-view.active { color: #f4e2a8; background: rgba(180,140,60,0.18); border-color: rgba(220,180,90,0.85); }
+  body.input-only #ne-body { width: 100%; }
+  body.input-only #ne-body p, body.input-only #ne-body li { margin: 0 0 6px; }
+  body.input-only #ne-body ul { list-style: none; padding: 0; margin: 0; }
+  body.input-only #ne-body li { padding: 5px 0; border-bottom: 1px solid rgba(180,140,60,0.12); }
+  body.input-only #ne-body h1, body.input-only #ne-body h2, body.input-only #ne-body h3 {
+    color: #e2c47a; font-size: 14px; margin: 14px 0 6px; letter-spacing: 0.06em;
+  }
+  body.input-only #ne-body strong { color: #f4e2a8; }
+  body.input-only #nm-body:not([hidden]) {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; width: 100%;
+  }
+  .nm-card {
+    display: flex; flex-direction: column; gap: 6px; padding: 6px;
+    background: rgba(255,240,200,0.04); border: 1px solid rgba(180,140,60,0.3); border-radius: 8px;
+    color: #d8c694; font: 400 12px/1.3 ui-monospace, monospace; text-align: left;
+    cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  }
+  .nm-card .nm-thumb {
+    width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: rgba(0,0,0,0.35); border-radius: 4px;
+  }
+  .nm-card .nm-name { overflow-wrap: anywhere; }
+  .nm-group { grid-column: 1 / -1; border-top: 1px solid rgba(180,140,60,0.3); padding-top: 8px; }
+  .nm-group > summary {
+    cursor: pointer; color: #e2c47a; font: 600 14px/1.4 ui-monospace, monospace; letter-spacing: 0.06em;
+    padding: 4px 0 8px; -webkit-tap-highlight-color: transparent;
+  }
+  .nm-group .nm-count { color: #b8a26a; font-weight: 400; }
+  .nm-group > .nm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+  #journal-maps .nm-group > .nm-grid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+  .nm-group .nm-group { border-top: none; margin: 4px 0 4px 10px; padding-top: 0; }
+  .nm-group .nm-group > summary { font-size: 13px; color: #d4b868; padding: 2px 0 6px; }
+  .nm-group > .nm-grid + .nm-group { margin-top: 10px; }
+  #nm-viewer {
+    position: fixed; inset: 0; z-index: 10000; display: flex; flex-direction: column;
+    background: rgba(5,4,2,0.97);
+  }
+  #nm-viewer[hidden] { display: none; }
+  #nm-viewer-bar {
+    display: flex; align-items: center; gap: 8px; flex: 0 0 auto;
+    padding: calc(8px + env(safe-area-inset-top)) 12px 8px;
+    border-bottom: 1px solid rgba(180,140,60,0.25); color: #f4e2a8;
+    font: 700 13px/1.2 ui-monospace, monospace;
+  }
+  #nm-viewer-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #nm-viewer-bar button, #nm-viewer-bar a {
+    flex: 0 0 auto; min-width: 40px; min-height: 40px; padding: 0 10px;
+    background: transparent; color: #e2c47a; border: 1px solid rgba(180,140,60,0.5); border-radius: 6px;
+    font: 700 16px/38px ui-monospace, monospace; text-decoration: none; text-align: center;
+    -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  }
+  #nm-viewer-scroll {
+    flex: 1 1 auto; min-height: 0; overflow: auto; -webkit-overflow-scrolling: touch;
+    touch-action: pan-x pan-y pinch-zoom;
+  }
+  #nm-viewer-img { display: block; width: 100%; height: auto; max-width: none; background: #f4ecd8; }
 
   /* Live block at the top of the Sheet tab. */
   body.input-only #cp-live { display: block; margin-bottom: 6px; }
@@ -2250,67 +2349,67 @@
     text-align: center;
     padding: 8px 0;
   }
-  body.input-only :is(#cp-body, #np-body) { width: 100%; }
-  body.input-only :is(#cp-body, #np-body) h1 {
+  body.input-only :is(#cp-body, #np-body, #ns-body) { width: 100%; }
+  body.input-only :is(#cp-body, #np-body, #ns-body) h1 {
     color: #f4e2a8;
     font: 800 22px/1.2 ui-monospace, monospace;
     margin: 0 0 6px;
     border-bottom: 1px solid rgba(180,140,60,0.35);
     padding-bottom: 6px;
   }
-  body.input-only :is(#cp-body, #np-body) h2 {
+  body.input-only :is(#cp-body, #np-body, #ns-body) h2 {
     color: #ffd98a;
     font: 700 17px/1.3 ui-monospace, monospace;
     margin: 20px 0 6px;
     letter-spacing: 0.04em;
     text-transform: uppercase;
   }
-  body.input-only :is(#cp-body, #np-body) h3 {
+  body.input-only :is(#cp-body, #np-body, #ns-body) h3 {
     color: #d8c694;
     font: 700 15px/1.3 ui-monospace, monospace;
     margin: 14px 0 4px;
   }
-  body.input-only :is(#cp-body, #np-body) p {
+  body.input-only :is(#cp-body, #np-body, #ns-body) p {
     margin: 4px 0 10px;
     color: #c2b48a;
   }
-  body.input-only :is(#cp-body, #np-body) strong { color: #f4e2a8; font-weight: 700; }
-  body.input-only :is(#cp-body, #np-body) em     { color: #b8a26a; font-style: italic; }
-  body.input-only :is(#cp-body, #np-body) ul {
+  body.input-only :is(#cp-body, #np-body, #ns-body) strong { color: #f4e2a8; font-weight: 700; }
+  body.input-only :is(#cp-body, #np-body, #ns-body) em     { color: #b8a26a; font-style: italic; }
+  body.input-only :is(#cp-body, #np-body, #ns-body) ul {
     list-style: none;
     padding-left: 0;
     margin: 4px 0 10px;
   }
-  body.input-only :is(#cp-body, #np-body) li {
+  body.input-only :is(#cp-body, #np-body, #ns-body) li {
     padding: 3px 0 3px 14px;
     position: relative;
   }
-  body.input-only :is(#cp-body, #np-body) li::before {
+  body.input-only :is(#cp-body, #np-body, #ns-body) li::before {
     content: '•';
     color: rgba(180,140,60,0.7);
     position: absolute;
     left: 2px;
     top: 3px;
   }
-  body.input-only :is(#cp-body, #np-body) table {
+  body.input-only :is(#cp-body, #np-body, #ns-body) table {
     width: 100%;
     border-collapse: collapse;
     margin: 6px 0 14px;
     font-size: 13px;
   }
-  body.input-only :is(#cp-body, #np-body) th,
-  body.input-only :is(#cp-body, #np-body) td {
+  body.input-only :is(#cp-body, #np-body, #ns-body) th,
+  body.input-only :is(#cp-body, #np-body, #ns-body) td {
     border: 1px solid rgba(180,140,60,0.25);
     padding: 6px 8px;
     text-align: left;
     color: #c2b48a;
   }
-  body.input-only :is(#cp-body, #np-body) th {
+  body.input-only :is(#cp-body, #np-body, #ns-body) th {
     background: rgba(180,140,60,0.12);
     color: #f4e2a8;
     font-weight: 700;
   }
-  body.input-only :is(#cp-body, #np-body) tr:nth-child(even) td { background: rgba(255,255,255,0.02); }
+  body.input-only :is(#cp-body, #np-body, #ns-body) tr:nth-child(even) td { background: rgba(255,255,255,0.02); }
 
   /* Notification dot on the Roll tab when an unresolved DM request targets us. */
   body.input-only .dp-tab.has-request::after {
@@ -3728,6 +3827,302 @@
   body.input-only #phone-status.ps-sending{ opacity:.8; }
   body.input-only #phone-status.ps-resolving{ color:var(--e-accent, #FF7A2D); }
 </style>
+<style id="phone-compact">
+  /* Local patch: the phone action area keeps more room for the story log.
+     The idle "Your move" hint and the queue line are hidden, the turn status is a
+     small plain line, Stage is half height, Full Display sits beside
+     it at the same height, and the vertical padding is trimmed. */
+  body.input-only #phone-status.ps-compose{ display:none; }
+  body.input-only #phone-status,
+  body.input-only #phone-status.ps-sent{
+    margin:0; padding:0; border:none; border-radius:0; background:none;
+    font-family:'Cinzel', serif; font-weight:400; font-size:7px; letter-spacing:1.5px;
+    text-align:center; color:rgba(180,140,60,0.75); }
+  body.input-only #waiting-indicator{ display:none !important; }
+  body.input-only #input-body{ gap:4px; padding-bottom:6px; }
+  body.input-only #input-body[data-active-tab="move"] #text-scroll{ padding:6px 14px 8px !important; }
+  body.input-only #waiting-indicator{ padding:0; }
+  body.input-only #input-body[data-active-tab="move"] #player-input-text{ margin:2px 0; }
+  body.input-only #input-body[data-active-tab="move"] #input-footer{ padding:0; }
+  body.input-only #input-body[data-active-tab="move"] #stage-btn,
+  body.input-only #full-mode-btn,
+  :root[data-skin="editorial"] body.input-only #full-mode-btn{
+    box-sizing:border-box; min-height:0; height:26px; padding:0 14px; line-height:1; }
+  body.input-only #input-body[data-active-tab="move"] #stage-btn{ font-size:12px; }
+  body.input-only #full-mode-btn{ position:static; margin-right:auto; opacity:1; }
+  body.input-only #input-body:not([data-active-tab="move"]) #full-mode-btn{ display:none; }
+  /* Top tabs (Move / Roll / Sheet / Notes): same text size and padding as Stage */
+  body.input-only .dp-tab,
+  :root[data-skin="editorial"] body.input-only .dp-tab{
+    box-sizing:border-box; min-height:0; height:26px; padding:0 14px; font-size:12px; line-height:1; }
+</style>
+<style id="desktop-sidebars-font-1-5x">
+  /* Local patch: on the desktop/TV view, text in the left party sidebar and the
+     right settings column (with the world clock) is 1.5x the original font size.
+     Font sizes only: widths, spacing and layout are unchanged. */
+  @media (min-width: 1100px) {
+    body:not(.input-only) #sidebar-toggle { font-size: 13.5px; }
+    body:not(.input-only) #sidebar .sb-name { font-size: 18px; }
+    /* Editorial's Syne 800 is much wider than Cinzel: at 18px a long name runs under the class icon. */
+    :root[data-skin="editorial"] body:not(.input-only) #sidebar .sb-name { font-size: 14px; }
+    body:not(.input-only) #sidebar .sb-identity { font-size: 15px; }
+    body:not(.input-only) #sidebar .sb-label { font-size: 12px; }
+    body:not(.input-only) #sidebar .sb-hp-nums { font-size: 15px; }
+    body:not(.input-only) #sidebar .sb-hp-temp-row { font-size: 13.5px; }
+    body:not(.input-only) #sidebar .sb-xp-nums { font-size: 13.5px; }
+    body:not(.input-only) #sidebar .sb-quick-stats { font-size: 13.5px; }
+    body:not(.input-only) #sidebar .sb-condition-pill { font-size: 10.5px; }
+    body:not(.input-only) #sidebar .sb-concentrate { font-size: 12px; }
+    body:not(.input-only) #sidebar .sb-effect-pill { font-size: 13.5px; }
+    body:not(.input-only) #sidebar .sb-features { font-size: 13.5px; }
+    body:not(.input-only) #sidebar .sb-inspiration { font-size: 11.25px; }
+    body:not(.input-only) #sidebar .sb-milestone-label { font-size: 12px; }
+    body:not(.input-only) #sidebar .sb-milestone-count { font-size: 13.5px; }
+    body:not(.input-only) #sidebar .sb-slot-level { font-size: 10.5px; }
+    body:not(.input-only) #sidebar .sb-factions-header { font-size: 11.25px; }
+    body:not(.input-only) #sidebar .sb-faction-name { font-size: 13.5px; }
+    body:not(.input-only) #sidebar .sb-faction-standing { font-size: 11.25px; }
+    body:not(.input-only) #sidebar .sb-quests-header { font-size: 11.25px; }
+    body:not(.input-only) #sidebar .sb-quest-name { font-size: 13.5px; }
+    body:not(.input-only) #sidebar .sb-quest-status { font-size: 11.25px; }
+    body:not(.input-only) #sidebar .sb-turn-header { font-size: 12px; }
+    body:not(.input-only) #sidebar .sb-turn-item { font-size: 15px; }
+    body:not(.input-only) #sidebar .sb-turn-item.sb-turn-current::before { font-size: 10.5px; }
+    body:not(.input-only) #world-clock #wc-icon { font-size: 24px; }
+    body:not(.input-only) #world-clock #wc-date { font-size: 13.5px; }
+    body:not(.input-only) #world-clock #wc-sub { font-size: 12px; }
+    body:not(.input-only) #world-clock #ruleset-badge { font-size: 12px; }
+    body:not(.input-only) #audio-controls .audio-label { font-size: 11.25px; }
+    body:not(.input-only) #audio-controls .speed-label { font-size: 11.25px; }
+    body:not(.input-only) #audio-controls .narrate-label { font-size: 11.25px; }
+    body:not(.input-only) #audio-controls .theme-label { font-size: 11.25px; }
+    body:not(.input-only) #audio-controls .ts-btn { font-size: 18px; }
+    /* the bigger clock text reaches the Phone button: move it and the settings column down */
+    body:not(.input-only) #phone-mode-btn { top: 140px !important; }
+    body:not(.input-only) #audio-controls { top: 176px; }
+  }
+</style>
+<style id="fq-cards">
+  /* Local patch: Factions / Quests as multi-line cards (TV sidebar + phone
+     Sheet). Rendered by _fqQuestsHtml/_fqFactionsHtml. Text wraps; the badge
+     floats top-right; a left rule carries the status/stance colour. */
+  .fq-list { display: flex; flex-direction: column; gap: 5px; }
+  .fq-card {
+    --fq-c: rgba(200,185,150,0.30);
+    display: block; position: relative; overflow: hidden;
+    padding: 5px 7px 5px 9px; border-radius: 4px; font-size: 11px; line-height: 1.35;
+    background: rgba(180,140,60,0.05);
+    border: 1px solid rgba(180,140,60,0.12); border-left: 3px solid var(--fq-c);
+  }
+  .fq-card .fq-name {
+    display: inline; white-space: normal; overflow: visible; text-overflow: clip;
+    line-height: 1.35; overflow-wrap: anywhere;
+  }
+  .fq-faction .fq-name { font-weight: 600; }
+  .fq-card .fq-badge {
+    float: right; margin: 1px 0 3px 8px; padding: 0 5px;
+    border: 1px solid currentColor; border-radius: 3px; line-height: 1.5;
+    white-space: nowrap; max-width: 55%; overflow: hidden; text-overflow: ellipsis;
+  }
+  .fq-card .fq-note {
+    display: block; clear: right; margin-top: 2px;
+    font-style: italic; line-height: 1.3; color: rgba(200,185,150,0.55);
+  }
+  .fq-active    { --fq-c: rgba(180,140,60,0.75); }
+  .fq-threat    { --fq-c: rgba(220,60,60,0.85); background: rgba(220,60,60,0.07); }
+  .fq-resolved,
+  .fq-failed    { opacity: 0.6; }
+  .fq-resolved  { --fq-c: rgba(80,200,130,0.60); }
+  .fq-failed    { --fq-c: rgba(200,100,80,0.50); }
+  .fq-allied    { --fq-c: rgba(80,200,130,0.80); }
+  .fq-friendly  { --fq-c: rgba(80,200,130,0.55); }
+  .fq-neutral   { --fq-c: rgba(180,140,60,0.60); }
+  .fq-unfriendly,
+  .fq-suspicious{ --fq-c: rgba(220,120,50,0.70); }
+  .fq-hostile   { --fq-c: rgba(220,60,60,0.85); background: rgba(220,60,60,0.06); }
+  details.fq-done { margin-top: 2px; }
+  details.fq-done > summary {
+    cursor: pointer; list-style: none; padding: 3px 0;
+    font-family: 'Cinzel', serif; font-size: 8px; letter-spacing: 1.5px; text-transform: uppercase;
+    color: rgba(200,185,150,0.45); -webkit-tap-highlight-color: transparent;
+  }
+  details.fq-done > summary::-webkit-details-marker { display: none; }
+  details.fq-done > summary::before { content: '▸ '; }
+  details.fq-done[open] > summary::before { content: '▾ '; }
+  details.fq-done > .fq-card + .fq-card { margin-top: 5px; }
+
+  /* TV / full-display sidebar: narrow column, so a quest's badge sits on its
+     own line above the full-width name (faction names are short: badge floats). */
+  body:not(.input-only) #sidebar .fq-quest .fq-badge { float: none; display: inline-block; margin: 0 0 3px; max-width: 100%; }
+  body:not(.input-only) #sidebar .fq-quest .fq-name { display: block; }
+  body:not(.input-only) #sidebar .fq-card { font-size: 10.5px; line-height: 1.35; }
+  body:not(.input-only) #sidebar .fq-card .fq-name { font-size: 10.5px; color: rgba(220,205,170,0.82); }
+  body:not(.input-only) #sidebar .fq-card .fq-note { font-size: 9.5px; }
+  body:not(.input-only) #sidebar .fq-card .fq-badge { font-size: 7.5px; }
+  @media (min-width: 1100px) {
+    body:not(.input-only) #sidebar .fq-card { font-size: 13.5px; }
+    body:not(.input-only) #sidebar .fq-card .fq-name { font-size: 13.5px; }
+    body:not(.input-only) #sidebar .fq-card .fq-note { font-size: 12px; }
+    body:not(.input-only) #sidebar .fq-card .fq-badge { font-size: 9.5px; }
+    body:not(.input-only) #sidebar details.fq-done > summary { font-size: 10.5px; }
+  }
+
+  /* Phone Sheet tab (#cp-live): readable on a 390px screen. */
+  #cp-live .fq-list { gap: 7px; }
+  #cp-live .fq-card { padding: 8px 10px 8px 11px; border-radius: 6px; font-size: 14px; line-height: 1.35; }
+  #cp-live .fq-card .fq-name { font-size: 14px; color: #e4d3a4; }
+  #cp-live .fq-card .fq-note { font-size: 12.5px; color: rgba(216,198,148,0.62); }
+  #cp-live .fq-card .fq-badge { font: 700 10.5px/1.6 ui-monospace, monospace; letter-spacing: 0.05em; }
+  #cp-live details.fq-done > summary { font: 700 11px/1.3 ui-monospace, monospace; letter-spacing: 0.08em; padding: 6px 0 2px; }
+
+  /* Editorial skin: flat cards on the skin's hairlines/inks, both themes. */
+  :root[data-skin="editorial"] .fq-card {
+    background: transparent; border-color: var(--e-hair); border-left-color: var(--fq-c); border-radius: 2px; }
+  :root[data-skin="editorial"] body:not(.input-only) #sidebar .fq-card { border-color: var(--e-hair-strong); border-left-color: var(--fq-c); }
+  :root[data-skin="editorial"] .fq-threat,
+  :root[data-skin="editorial"] .fq-hostile { background: rgba(220,60,60,0.07); }
+  :root[data-skin="editorial"] body:not(.input-only) #sidebar .fq-card .fq-name { color: var(--e-on-strong); font-family: 'Newsreader', serif; }
+  :root[data-skin="editorial"] body:not(.input-only) #sidebar .fq-card .fq-note,
+  :root[data-skin="editorial"] body:not(.input-only) #sidebar details.fq-done > summary { color: var(--e-on-strong); opacity: .6; }
+  /* The phone input panel is --e-strong in both editorial themes. */
+  :root[data-skin="editorial"] #cp-live .fq-card { border-color: var(--e-hair-strong); border-left-color: var(--fq-c); }
+  :root[data-skin="editorial"] #cp-live .fq-card .fq-name { color: var(--e-on-strong); font-family: 'Newsreader', serif; font-size: 15px; }
+  :root[data-skin="editorial"] #cp-live .fq-card .fq-note,
+  :root[data-skin="editorial"] #cp-live details.fq-done > summary { color: var(--e-on-strong); opacity: .6; }
+
+  /* Default skin, light theme: the phone input panel turns parchment. */
+  :root[data-theme="light"]:not([data-skin="editorial"]) #cp-live .fq-card { background: rgba(255,250,235,0.55); border-color: rgba(140,95,20,0.25); border-left-color: var(--fq-c); }
+  :root[data-theme="light"]:not([data-skin="editorial"]) #cp-live .fq-card .fq-name { color: rgb(45,32,14); }
+  :root[data-theme="light"]:not([data-skin="editorial"]) #cp-live .fq-card .fq-note,
+  :root[data-theme="light"]:not([data-skin="editorial"]) #cp-live details.fq-done > summary { color: rgba(80,55,20,0.75); }
+  :root[data-theme="light"]:not([data-skin="editorial"]) #cp-live .fq-threat,
+  :root[data-theme="light"]:not([data-skin="editorial"]) #cp-live .fq-hostile { background: rgba(220,60,60,0.08); }
+  :root[data-theme="light"]:not([data-skin="editorial"]) #cp-live .fq-badge { filter: brightness(0.7) saturate(1.3); }
+  :root[data-theme="light"]:not([data-skin="editorial"]) #cp-live .cl-head { color: rgb(125,80,15); border-bottom-color: rgba(140,95,20,0.35); }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme]):not([data-skin="editorial"]) #cp-live .fq-card { background: rgba(255,250,235,0.55); border-color: rgba(140,95,20,0.25); border-left-color: var(--fq-c); }
+    :root:not([data-theme]):not([data-skin="editorial"]) #cp-live .fq-card .fq-name { color: rgb(45,32,14); }
+    :root:not([data-theme]):not([data-skin="editorial"]) #cp-live .fq-card .fq-note,
+    :root:not([data-theme]):not([data-skin="editorial"]) #cp-live details.fq-done > summary { color: rgba(80,55,20,0.75); }
+    :root:not([data-theme]):not([data-skin="editorial"]) #cp-live .fq-threat,
+    :root:not([data-theme]):not([data-skin="editorial"]) #cp-live .fq-hostile { background: rgba(220,60,60,0.08); }
+    :root:not([data-theme]):not([data-skin="editorial"]) #cp-live .fq-badge { filter: brightness(0.7) saturate(1.3); }
+    :root:not([data-theme]):not([data-skin="editorial"]) #cp-live .cl-head { color: rgb(125,80,15); border-bottom-color: rgba(140,95,20,0.35); }
+  }
+  :root[data-skin="editorial"] .fq-card .fq-badge { font-family: 'Syne', sans-serif; font-weight: 700; letter-spacing: .08em; }
+</style>
+<style id="desktop-layout">
+  /* Local patch: full-display (vellum skin) layout. The narration log is its own
+     borderless scrolling area under the scene title, between the party sidebar
+     and the corner column, so nothing slides under the title or the toggles.
+     Geometry vars (--dl-*) are measured by _deskLayoutInit(). */
+  :root:not([data-skin="editorial"]) body:not(.input-only) #scene-indicator {
+    top: 30px;
+    left: calc(var(--dl-left, 224px) + (100vw - var(--dl-left, 224px) - var(--dl-right, 340px)) / 2);
+    transition: opacity 0.8s ease, left 0.4s ease;
+  }
+  :root:not([data-skin="editorial"]) body:not(.input-only) #text-scroll,
+  :root:not([data-skin="editorial"]) body:not(.input-only) #text-scroll.sidebar-hidden,
+  :root:not([data-skin="editorial"]) body:not(.input-only) #text-scroll.controls-hidden {
+    inset: auto;
+    top: 54px; bottom: 18px;
+    left: var(--dl-left, 224px); right: var(--dl-right, 340px);
+    padding: 6px 0 32px;  /* bottom: _reserveInputSpace() clears the party-input panel inline */
+    background: none; border: 0; box-shadow: none;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 20px), transparent 100%);
+            mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 20px), transparent 100%);
+    transition: left 0.4s ease, right 0.4s ease;
+  }
+  /* Reading measure: ~12 words per line. Measured on this campaign's narration
+     in IM Fell English: 27em = 540px at 20px holds 12.0 words/line on average
+     (800px held ~18). In em, so it follows the Text Size control. */
+  :root:not([data-skin="editorial"]) body:not(.input-only) #text-content { max-width: 27em; }
+  /* The party sidebar takes the width the narrower log frees up;
+     --dl-sb-w is computed by _deskLayoutInit() (never below the stock 210px). */
+  :root:not([data-skin="editorial"]) body:not(.input-only) #sidebar { width: var(--dl-sb-w, 210px); }
+  :root:not([data-skin="editorial"]) body:not(.input-only) #sidebar.hidden { transform: translateX(-100%); }
+  /* Fade the log's own bottom edge instead of the whole screen's. */
+  :root:not([data-skin="editorial"]) body:not(.input-only) #bottom-fade { display: none; }
+  :root:not([data-skin="editorial"]) body:not(.input-only) #text-scroll ~ #new-content-pill {
+    left: calc(var(--dl-left, 224px) + (100vw - var(--dl-left, 224px) - var(--dl-right, 340px)) / 2);
+    bottom: calc(var(--dl-ip-h, 40px) + 40px);
+  }
+  :root:not([data-skin="editorial"]) body:not(.input-only) #input-panel {
+    left: calc(var(--dl-left, 224px) + (100vw - var(--dl-left, 224px) - var(--dl-right, 340px)) / 2);
+    bottom: 40px;
+    width: min(540px, calc(100vw - var(--dl-left, 224px) - var(--dl-right, 340px) - 48px));
+    transition: border-color 0.2s ease, left 0.4s ease;
+  }
+
+  /* Corner column: clock → Phone → settings, evenly spaced from measured heights. */
+  :root:not([data-skin="editorial"]) body:not(.input-only) #world-clock { top: 30px; right: 32px; }
+  /* Both skins: a long season line wraps instead of widening the clock, whose
+     left edge sets the log's right edge (it squeezed the log, worst in Firefox). */
+  body:not(.input-only) #world-clock #wc-sub { max-width: 22em; margin-left: auto; }
+  :root:not([data-skin="editorial"]) body:not(.input-only) #wc-icon { margin-bottom: 6px; }
+  :root:not([data-skin="editorial"]) body:not(.input-only) #wc-time {
+    font-family: 'Cinzel', serif; font-size: 9px; letter-spacing: 1.5px;
+    color: rgba(220, 185, 100, 0.8); line-height: 1.5; margin-top: 1px;
+  }
+  :root:not([data-skin="editorial"]) body:not(.input-only) #wc-time:first-letter { text-transform: uppercase; }
+  :root:not([data-skin="editorial"]) body:not(.input-only) #wc-time:empty { display: none; }
+  :root:not([data-skin="editorial"]) body:not(.input-only) #ruleset-badge { margin-top: 8px; }
+  :root:not([data-skin="editorial"]) body:not(.input-only) #phone-mode-btn { top: calc(var(--dl-wc-bottom, 84px) + 12px) !important; right: 32px; }
+  :root:not([data-skin="editorial"]) body:not(.input-only) #audio-controls { top: var(--dl-ac-top, 138px) !important; right: 32px; }
+  @media (min-width: 1100px) {
+    :root:not([data-skin="editorial"]) body:not(.input-only) #wc-time { font-size: 13.5px; }
+  }
+
+  /* Light theme: the scroll area itself is the parchment page (no border; the
+     card moves off #text-content so it no longer scrolls away). */
+  :root[data-theme="light"]:not([data-skin="editorial"]) body:not(.input-only) #text-scroll {
+    background: radial-gradient(ellipse at 50% 0%, rgba(255,245,220,0.96), rgba(245,232,200,0.9) 70%, rgba(238,224,188,0.86));
+    border: 0; box-shadow: none; border-radius: 2px;
+    padding-left: 24px; padding-right: 24px;
+  }
+  :root[data-theme="light"]:not([data-skin="editorial"]) body:not(.input-only) #text-content {
+    background: none; border: 0; box-shadow: none; padding: 0;
+  }
+  :root[data-theme="light"]:not([data-skin="editorial"]) body:not(.input-only) #wc-time { color: rgba(110, 75, 20, 0.9); }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme]):not([data-skin="editorial"]) body:not(.input-only) #text-scroll {
+      background: radial-gradient(ellipse at 50% 0%, rgba(255,245,220,0.96), rgba(245,232,200,0.9) 70%, rgba(238,224,188,0.86));
+      border: 0; box-shadow: none; border-radius: 2px;
+      padding-left: 24px; padding-right: 24px;
+    }
+    :root:not([data-theme]):not([data-skin="editorial"]) body:not(.input-only) #text-content {
+      background: none; border: 0; box-shadow: none; padding: 0;
+    }
+    :root:not([data-theme]):not([data-skin="editorial"]) body:not(.input-only) #wc-time { color: rgba(110, 75, 20, 0.9); }
+  }
+
+  /* Editorial skin: same borderless scrolling log. */
+  :root[data-skin="editorial"] #wc-time {
+    font-family: 'Syne', sans-serif; font-weight: 700; font-size: 10px; letter-spacing: .12em;
+    text-transform: uppercase; color: var(--e-ink); line-height: 1.6; }
+  :root[data-skin="editorial"] body:not(.input-only) #wc-time:empty { display: none; }
+  @media (min-width: 1100px) { :root[data-skin="editorial"] body:not(.input-only) #world-clock #wc-time { font-size: 12px; } }
+  :root[data-skin="editorial"] body:not(.input-only) #scene-indicator {
+    top: 30px;
+    left: calc(var(--dl-left, 252px) + (100vw - var(--dl-left, 252px) - var(--dl-right, 132px)) / 2); }
+  :root[data-skin="editorial"] body:not(.input-only) #text-scroll,
+  :root[data-skin="editorial"] body:not(.input-only) #text-scroll.sidebar-hidden,
+  :root[data-skin="editorial"] body:not(.input-only) #text-scroll.controls-hidden {
+    inset: auto; top: 58px; bottom: 18px;
+    left: var(--dl-left, 252px); right: var(--dl-right, 132px);
+    padding: 6px 0 32px;
+    border: 0;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 20px), transparent 100%);
+            mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 20px), transparent 100%);
+    transition: left 0.4s ease, right 0.4s ease; }
+  :root[data-skin="editorial"] body:not(.input-only) #bottom-fade { display: none; }
+  /* Same reading measure and sidebar width as vellum (see above). */
+  :root[data-skin="editorial"] body:not(.input-only) #text-content { max-width: 27em; margin: 0 auto; }
+  :root[data-skin="editorial"] body:not(.input-only) #sidebar { width: var(--dl-sb-w, 210px); }
+  :root[data-skin="editorial"] body:not(.input-only) #ruleset-badge.rs-2024 { background: transparent; box-shadow: none; border-color: var(--e-accent); color: var(--e-accent); }
+  :root[data-skin="editorial"] body:not(.input-only) #text-scroll ~ #new-content-pill {
+    left: calc(var(--dl-left, 252px) + (100vw - var(--dl-left, 252px) - var(--dl-right, 132px)) / 2); }
+</style>
 </head>
 <body>
 
@@ -3760,6 +4155,7 @@
 <div id="world-clock">
   <div id="wc-icon">☀</div>
   <div id="wc-date"></div>
+  <div id="wc-time"></div>
   <div id="wc-sub"></div>
   <!-- Ruleset badge — '5e 2014' or '5e 2024'; populated from stats.ruleset -->
   <div id="ruleset-badge"></div>
@@ -3825,8 +4221,19 @@
     <button id="journal-refresh" type="button" title="Reload">↻</button>
     <button id="journal-close" type="button" title="Close (Esc)">✕</button>
   </div>
+  <div id="journal-views">
+    <button class="jv-view active" data-view="notes"  type="button">Notes</button>
+    <button class="jv-view"        data-view="events" type="button">Events</button>
+    <button class="jv-view"        data-view="shops"  type="button">Prices</button>
+    <button class="jv-view"        data-view="maps"   type="button">Maps &amp; plans</button>
+  </div>
   <div id="journal-status"></div>
-  <div id="journal-body"></div>
+  <div id="journal-body">
+    <div id="journal-notes"></div>
+    <div id="journal-events" hidden></div>
+    <div id="journal-shops" hidden></div>
+    <div id="journal-maps" hidden></div>
+  </div>
 </aside>
 
 <!-- Editorial right-edge rail + drawer scrim (shown only under data-skin="editorial" on the TV view).
@@ -3970,8 +4377,18 @@
     </div>
     <!-- Phone-only journal pane (Notes tab) — same /journal source as the TV Journal panel -->
     <div id="notes-pane" data-tab-section="notes">
+      <!-- Journal view switcher: Notes (*notes*.md) / Events (events.md) / Prices (visited shops in shops.md) / Maps & plans -->
+      <div id="np-views">
+        <button class="np-view active" data-view="notes"  type="button">Notes</button>
+        <button class="np-view"        data-view="events" type="button">Events</button>
+        <button class="np-view"        data-view="shops"  type="button">Prices</button>
+        <button class="np-view"        data-view="maps"   type="button">Maps &amp; plans</button>
+      </div>
       <div id="np-status">Loading…</div>
       <div id="np-body"></div>
+      <div id="ne-body" hidden></div>
+      <div id="ns-body" hidden></div>
+      <div id="nm-body" hidden></div>
     </div>
   </div>
 </div>
@@ -5412,6 +5829,9 @@ function renderXpBlock(xpData) {
 
 // ── Replay batch (reconnect / session resume) ─────────────────────────
 function renderReplayBatch(items) {
+  // Every (re)connect re-sends the recent history, so it REPLACES the feed.
+  // Appending would duplicate the transcript on each reconnect.
+  _wipeFeedNow();
   flushNewBlock();
   items.forEach(item => {
     if (!item) return;
@@ -5458,6 +5878,20 @@ function renderReplayBatch(items) {
   textContent.appendChild(div);
 
   scrollToBottom();
+}
+
+// Synchronous wipe (no fade) of the feed and typewriter/pending state.
+function _wipeFeedNow() {
+  charQueue        = [];
+  isTyping         = false;
+  _currentInlineEl = null;
+  currentCursor    = null;
+  currentEl        = null;
+  clearTimeout(idleTimer);
+  _pendingBlocks = [];
+  _pendingSince  = 0;
+  if (_pendingTimer) { clearTimeout(_pendingTimer); _pendingTimer = null; }
+  textContent.innerHTML = '';
 }
 
 function clearDisplay(then) {
@@ -5850,8 +6284,33 @@ function _smDivider() {
 
 let _openSheetName = null;
 
+// Sheet union: the desktop modal and the phone Sheet tab both show the
+// structured sheet (from stat pushes) AND the full character file (markdown).
 function openSheet(name) {
   _openSheetName = name;
+  const content = document.getElementById('sheet-content');
+  if (!_fillSheet(name, content, true)) return;
+  _appendCharacterFile(name, content);
+}
+
+async function _appendCharacterFile(name, content) {
+  const wrap = document.createElement('div');
+  wrap.className = 'sm-charfile';
+  content.appendChild(_smDivider());
+  const title = document.createElement('div');
+  title.className = 'sm-section-title';
+  title.textContent = 'Character file';
+  content.appendChild(title);
+  content.appendChild(wrap);
+  try {
+    const res = await fetch(`/character/${encodeURIComponent(name)}`, { headers: _authHeaders() });
+    wrap.innerHTML = res.ok ? _renderMarkdown(await res.text()) : `<div class="sm-no-data">Could not load the character file (${res.status})</div>`;
+  } catch (e) {
+    wrap.innerHTML = `<div class="sm-no-data">Could not load the character file</div>`;
+  }
+}
+
+function _fillSheet(name, content, isModal) {
   const p = _playerData[name];
   if (!p) {
     console.warn(
@@ -5859,9 +6318,8 @@ function openSheet(name) {
       'Available:', Object.keys(_playerData),
       '— Run /dnd load to push character data.'
     );
-    return;
+    return false;
   }
-  const content = document.getElementById('sheet-content');
   content.innerHTML = '';
 
   // Class icon in sheet panel top-right (clean up previous if any)
@@ -5899,7 +6357,8 @@ function openSheet(name) {
     ['HP',       hp.current != null ? `${hp.current}/${hp.max}` : '—'],
     ['AC',       p.ac       ?? '—'],
     ['Init',     p.initiative ?? '—'],
-    ['Speed',    p.speed    != null ? p.speed + ' ft' : '—'],
+    // Local patch: append ' ft' only to a bare number ("30"); "10.5 m" or "fly 18 m" already carry a unit.
+    ['Speed',    p.speed    != null ? (/^\d+(\.\d+)?$/.test(String(p.speed).trim()) ? p.speed + ' ft' : p.speed) : '—'],
     ['Hit Dice', hd.die     ? `${hd.remaining ?? '?'}/${hd.max ?? '?'} ${hd.die}` : '—'],
   ];
   if (hp.temp) stripData.splice(1, 0, ['Temp HP', '+' + hp.temp]);
@@ -5981,6 +6440,23 @@ function openSheet(name) {
   }
 
   // Spells
+  // A spell entry may be a plain string or an object {name, level?, desc?}.
+  // Either way it renders as a tag; an object's desc/level ride on the tag
+  // (data-spell-desc / data-spell-level) and show in the spell's SRD modal.
+  function _smSpellItem(s, cls) {
+    const obj = (s && typeof s === 'object') ? s : null;
+    const name = obj ? String(obj.name || '') : String(s);
+    const tag = document.createElement('span');
+    tag.className = cls;
+    tag.textContent = name;
+    tag.dataset.srdName = name.replace(/\s*\([^()]*\)\s*$/, '').trim() || name;
+    tag.dataset.srdCategory = 'spell';
+    if (obj && obj.desc) {
+      tag.dataset.spellDesc = String(obj.desc);
+      if (obj.level != null && obj.level !== '') tag.dataset.spellLevel = String(obj.level);
+    }
+    return tag;
+  }
   if (sheet.spells) {
     const sp = sheet.spells;
     content.appendChild(_smDivider());
@@ -6015,13 +6491,7 @@ function openSheet(name) {
       content.appendChild(lbl);
       const grid = document.createElement('div');
       grid.className = 'sm-spell-grid';
-      sp.cantrips.forEach(s => {
-        const tag = document.createElement('span');
-        tag.className = 'sm-spell-tag cantrip';
-        tag.textContent = s;
-        tag.dataset.srdName = s; tag.dataset.srdCategory = 'spell';
-        grid.appendChild(tag);
-      });
+      sp.cantrips.forEach(s => grid.appendChild(_smSpellItem(s, 'sm-spell-tag cantrip')));
       content.appendChild(grid);
     }
     if (sp.prepared && sp.prepared.length) {
@@ -6031,13 +6501,7 @@ function openSheet(name) {
       content.appendChild(lbl);
       const grid = document.createElement('div');
       grid.className = 'sm-spell-grid';
-      sp.prepared.forEach(s => {
-        const tag = document.createElement('span');
-        tag.className = 'sm-spell-tag';
-        tag.textContent = s;
-        tag.dataset.srdName = s; tag.dataset.srdCategory = 'spell';
-        grid.appendChild(tag);
-      });
+      sp.prepared.forEach(s => grid.appendChild(_smSpellItem(s, 'sm-spell-tag')));
       content.appendChild(grid);
     }
   }
@@ -6116,8 +6580,11 @@ function openSheet(name) {
     content.appendChild(noData);
   }
 
-  document.getElementById('sheet-modal').classList.add('open');
-  document.getElementById('sheet-panel').scrollTop = 0;
+  if (isModal) {
+    document.getElementById('sheet-modal').classList.add('open');
+    document.getElementById('sheet-panel').scrollTop = 0;
+  }
+  return true;
 }
 
 function closeSheet() {
@@ -6130,7 +6597,9 @@ document.getElementById('sheet-modal').addEventListener('click', e => {
 });
 
 // ── SRD lookup modal ──────────────────────────────────────────────────────────
-function openSrdModal(name, category, level) {
+// custom (optional): {name, level, desc} from the character sheet. Shown below
+// the SRD text when the lookup finds the entry, or instead of the not-found notice.
+function openSrdModal(name, category, level, custom) {
   const modal = document.getElementById('srd-modal');
   const body  = document.getElementById('srd-body');
   const badge = document.getElementById('srd-category-badge');
@@ -6142,9 +6611,22 @@ function openSrdModal(name, category, level) {
   const params = new URLSearchParams({ name });
   if (category) params.set('category', category);
   if (level)    params.set('level', level);
+  let customHtml = '';
+  if (custom && custom.desc) {
+    const cl = custom.level;
+    const lvlTxt = (cl == null || cl === '') ? '' : (String(cl) === '0' ? 'Cantrip' : 'Level ' + cl);
+    customHtml = `<div class="srd-title">${_esc(String(custom.name || name))}</div>`
+      + (lvlTxt ? `<div class="srd-meta">${_esc(lvlTxt)}</div>` : '')
+      + `<div class="srd-desc">${_esc(String(custom.desc))}</div>`;
+  }
   fetch('/srd-lookup?' + params)
     .then(r => r.json())
     .then(data => {
+      if (!data.found && customHtml) {
+        badge.textContent = 'spell';
+        body.innerHTML = customHtml;
+        return;
+      }
       if (!data.found) {
         // The label travels with the URL, because the destination is not always
         // the same reference and a link should say where it goes before it is
@@ -6192,9 +6674,11 @@ function openSrdModal(name, category, level) {
         }
       });
       if (inDesc) html += '</div>';
+      if (customHtml) html += `<div style="margin-top:14px">${customHtml}</div>`;
       body.innerHTML = html;
     })
     .catch(() => {
+      if (customHtml) { badge.textContent = 'spell'; body.innerHTML = customHtml; return; }
       body.innerHTML = '<div id="srd-not-found">Lookup unavailable — is the display running?</div>';
     });
 }
@@ -6212,20 +6696,32 @@ document.getElementById('srd-modal').addEventListener('click', e => {
   if (e.target === document.getElementById('srd-modal')) closeSrdModal();
 });
 
-// Delegate clicks from sheet-content to SRD modal
-document.getElementById('sheet-content').addEventListener('click', e => {
+// Delegate clicks from the sheet to the SRD modal. Two containers render the
+// structured sheet: the desktop modal (#sheet-content) and the phone Sheet tab
+// (#cp-body, filled by _loadCharacterSheet). Both need the listener — before
+// this, only #sheet-content had it, so spell/feature/item taps on the phone
+// did nothing.
+function _onSheetSrdClick(e) {
   const el = e.target.closest('[data-srd-name]');
   if (!el) return;
   e.stopPropagation();
-  const pd = _openSheetName && _playerData[_openSheetName];
+  const owner = el.closest('[data-player-name]');
+  const pname = (owner && owner.dataset.playerName) || _openSheetName;
+  const pd = pname && _playerData[pname];
   // Prefer explicit level field; fall back to trailing number in class string ("Rogue 3" → 3)
   let level = pd ? (pd.level || null) : null;
   if (!level && pd && pd.class) {
     const m = pd.class.match(/\b(\d+)\s*$/);
     if (m) level = parseInt(m[1]);
   }
-  openSrdModal(el.dataset.srdName, el.dataset.srdCategory || '', level);
-});
+  const custom = el.dataset.spellDesc
+    ? { name: el.textContent, level: el.dataset.spellLevel, desc: el.dataset.spellDesc }
+    : undefined;
+  openSrdModal(el.dataset.srdName, el.dataset.srdCategory || '', level, custom);
+}
+document.getElementById('sheet-content').addEventListener('click', _onSheetSrdClick);
+{ const _cpb = document.getElementById('cp-body');
+  if (_cpb) _cpb.addEventListener('click', _onSheetSrdClick); }
 
 // Delegated listener — catches clicks on any .sb-player card even after DOM rebuilds
 document.getElementById('sidebar').addEventListener('click', function(e) {
@@ -6387,23 +6883,12 @@ function updateStats(stats) {
   if ('factions' in stats) {
     const factPanel = document.getElementById('sb-factions');
     const factions  = stats.factions || [];
-    factPanel.querySelectorAll('.sb-faction-item').forEach(el => el.remove());
+    factPanel.querySelectorAll('.sb-faction-item, .fq-list').forEach(el => el.remove());
     if (factions.length) {
-      const SCLS = { allied:'allied', friendly:'friendly', neutral:'neutral',
-                     unfriendly:'unfriendly', suspicious:'suspicious', hostile:'hostile' };
-      factions.forEach(f => {
-        const item = document.createElement('div');
-        item.className = 'sb-faction-item';
-        const nm = document.createElement('span');
-        nm.className = 'sb-faction-name';
-        nm.textContent = f.name || '—';
-        const st = document.createElement('span');
-        st.className = 'sb-faction-standing ' + (SCLS[(f.standing||'').toLowerCase()] || 'unknown');
-        st.textContent = f.standing || '—';
-        item.appendChild(nm);
-        item.appendChild(st);
-        factPanel.appendChild(item);
-      });
+      const list = document.createElement('div');
+      list.className = 'fq-list';
+      list.innerHTML = _fqFactionsHtml(factions);
+      factPanel.appendChild(list);
       factPanel.style.display = '';
     } else {
       factPanel.style.display = 'none';
@@ -6414,22 +6899,12 @@ function updateStats(stats) {
   if ('quests' in stats) {
     const questPanel = document.getElementById('sb-quests');
     const quests = stats.quests || [];
-    questPanel.querySelectorAll('.sb-quest-item').forEach(el => el.remove());
+    questPanel.querySelectorAll('.sb-quest-item, .fq-list').forEach(el => el.remove());
     if (quests.length) {
-      const QCLS = { active:'active', threat:'threat', resolved:'resolved', failed:'failed' };
-      quests.forEach(q => {
-        const item = document.createElement('div');
-        item.className = 'sb-quest-item';
-        const nm = document.createElement('span');
-        nm.className = 'sb-quest-name';
-        nm.textContent = q.name || '—';
-        const st = document.createElement('span');
-        st.className = 'sb-quest-status ' + (QCLS[(q.status||'').toLowerCase()] || 'unknown');
-        st.textContent = q.status || '—';
-        item.appendChild(nm);
-        item.appendChild(st);
-        questPanel.appendChild(item);
-      });
+      const list = document.createElement('div');
+      list.className = 'fq-list';
+      list.innerHTML = _fqQuestsHtml(quests);
+      questPanel.appendChild(list);
       questPanel.style.display = '';
     } else {
       questPanel.style.display = 'none';
@@ -6662,6 +7137,32 @@ let _ttsVoice = (_narratorVoiceMeta && _narratorVoiceMeta.getAttribute('content'
   || 'Enceladus';
 
 let _ttsAutoNarrate = localStorage.getItem('dnd_tts_auto') === '1';
+// >0 while history (SSE replay_batch / replay) is being rendered: those blocks
+// get a speaker button but must NOT auto-narrate, or a page reload fires /tts
+// for the whole transcript at once (burns Gemini quota, trips rate limits).
+let _ttsSuppressAuto = 0;
+let _ttsFailNoteAt = 0;
+
+// Tell the user once in a while why the voice sounds robotic instead of
+// falling back silently. reason: 'quota' | 'rate' | 'upstream' | 'network'.
+function _ttsNoteFallback(btn, reason, retryAfter) {
+  let msg;
+  if (reason === 'quota') {
+    const h = retryAfter ? Math.ceil(retryAfter / 3600) : 0;
+    msg = 'Natural voice unavailable (Gemini quota used up' + (h ? ', resets in ~' + h + 'h' : '') + ') \u2014 using browser voice';
+  } else if (reason === 'rate') {
+    msg = 'Natural voice rate-limited \u2014 using browser voice';
+  } else {
+    msg = 'Natural voice unavailable (' + reason + ') \u2014 using browser voice';
+  }
+  if (btn) btn.title = msg;
+  const now = Date.now();
+  if (now - _ttsFailNoteAt > 20000) {   // don't spam the toast
+    _ttsFailNoteAt = now;
+    if (typeof _showToast === 'function') _showToast(msg, 5000);
+  }
+  console.warn('[tts] ' + msg);
+}
 
 let _ttsCtx = null;
 let _ttsActiveSource = null;
@@ -6834,7 +7335,14 @@ async function _ttsPlayBlock(btn, blockEl) {
       headers: _authHeaders(),
       body: JSON.stringify({ text, voice: _ttsVoice }),
     });
-    if (!resp.ok) throw new Error('TTS ' + resp.status);
+    if (!resp.ok) {
+      const err = new Error('TTS ' + resp.status);
+      err.ttsReason = resp.headers.get('X-TTS-Reason')
+        || (resp.status === 429 ? 'rate' : resp.status === 503 ? 'not configured' : 'upstream');
+      err.retryAfter = parseInt(resp.headers.get('Retry-After') || '0', 10) || 0;
+      throw err;
+    }
+    btn.title = 'Natural voice: ' + _ttsVoice + (resp.headers.get('X-TTS-Cache') === 'hit' ? ' (cached)' : '');
     const pcm = await resp.arrayBuffer();
     if (!pcm.byteLength) throw new Error('TTS empty');
 
@@ -6874,6 +7382,7 @@ async function _ttsPlayBlock(btn, blockEl) {
       // Anything else (429, 502, a dropped connection) is transient: fall
       // back for this block and try the server again on the next one.
       if (err.message === 'TTS 503') _ttsServerOk = false;
+      _ttsNoteFallback(btn, err.ttsReason || 'network', err.retryAfter);
       _ttsBrowserSpeak(btn, text);
       return;
     }
@@ -6969,7 +7478,8 @@ function _addTtsBar(blockEl) {
 
   blockEl.appendChild(bar);
 
-  if (_ttsAutoNarrate) {
+  if (_ttsAutoNarrate && !_ttsSuppressAuto) {
+    // Live blocks only (history replay sets _ttsSuppressAuto).
     // Defer one tick so the bar is in the DOM before triggering the click path
     setTimeout(() => _ttsPlayBlock(playBtn, blockEl), 0);
   }
@@ -7150,6 +7660,7 @@ function _effectiveTheme(theme) {
     document.documentElement.style.setProperty('--text-scale', String(scale));
     val.textContent = Math.round(scale * 100) + '%';
     try { localStorage.setItem('dnd-text-scale', String(scale)); } catch (_) {}
+    if (window._deskLayout) window._deskLayout();  // sidebar width tracks the em-based measure
   }
   apply();
   dec.addEventListener('click', e => { e.stopPropagation(); scale = clamp(scale - STEP); apply(); });
@@ -7245,6 +7756,7 @@ function _setPhoneStatus(state) {
   if (!el || !document.body.classList.contains('input-only')) return;
   el.className = 'ps-' + state;
   el.dataset.state = state;
+  document.body.dataset.turn = state;   // drives the phone-compact show/hide rules
   el.textContent = _PS_TEXT[state] || _PS_TEXT.compose;
 }
 function _refreshPhoneStatus() {
@@ -7339,7 +7851,7 @@ function _renderStagedQueue(data) {
     _waitingEl.style.display = 'flex';
     const label = needMore
       ? `${readyCount}/${threshold} ready`
-      : `Queued \u2014 fires on DM Enter`;
+      : `Queued \u2014 sending to the DM`;
     const checks = notReady.map(c => `<span class="queue-check" style="opacity:0.5">${c}</span>`).join('');
     _waitingEl.innerHTML = `<span class="queue-label">${label}</span>${checks}`;
   } else {
@@ -7408,7 +7920,7 @@ function _renderQueueStatus(chars) {
     return;
   }
   const checks = chars.map(c => `<span class="queue-check">✓ ${c}</span>`).join('');
-  _waitingEl.innerHTML = `<span class="queue-label">⏳ Queued — fires on DM Enter</span>${checks}`;
+  _waitingEl.innerHTML = `<span class="queue-label">⏳ Sent — the DM is picking it up</span>${checks}`;
   _waitingEl.style.display = 'block';
 }
 
@@ -7537,7 +8049,13 @@ function _reserveInputSpace() {
   // NB: don't use offsetParent for visibility here — it is always null for position:fixed elements.
   const rect = panel.getBoundingClientRect();
   if (rect.height === 0 || rect.top >= window.innerHeight) { scroll.style.paddingBottom = ''; return; }
-  const reserve = Math.round(window.innerHeight - rect.top) + 16;
+  // Measure against the log box itself (it is a framed container on the full
+  // display, not the whole viewport). A panel that is off to the side or fills
+  // the upper half (editorial side drawer) is an overlay, not a footer: skip.
+  const sr = scroll.getBoundingClientRect();
+  if (rect.left >= sr.right || rect.right <= sr.left || rect.left >= window.innerWidth
+      || rect.top < sr.top + sr.height / 2) { scroll.style.paddingBottom = ''; return; }
+  const reserve = Math.round(Math.min(sr.bottom, window.innerHeight) - rect.top) + 24;
   scroll.style.paddingBottom = Math.max(40, reserve) + 'px';
 }
 
@@ -7673,6 +8191,7 @@ const _wcEl   = document.getElementById('world-clock');
 const _wcIcon = document.getElementById('wc-icon');
 const _wcDate = document.getElementById('wc-date');
 const _wcSub  = document.getElementById('wc-sub');
+const _wcTime = document.getElementById('wc-time');
 
 const TIME_ICONS = {
   dawn:    '🌅',
@@ -7701,7 +8220,7 @@ const WEATHER_ICONS = {
 
 function updateWorldClock(wt) {
   if (!wt) return;
-  const timeKey    = (wt.time || '').toLowerCase();
+  const timeKey    = (wt.time || '').toLowerCase().split(/[\s,~(]+/)[0];
   const weatherKey = Object.keys(WEATHER_ICONS).find(k => (wt.weather||'').toLowerCase().includes(k)) || '';
 
   const timeIcon    = TIME_ICONS[timeKey]    || '☀';
@@ -7709,6 +8228,7 @@ function updateWorldClock(wt) {
 
   _wcIcon.textContent = (weatherIcon || timeIcon);
   _wcDate.textContent = wt.date    || '';
+  if (_wcTime) _wcTime.textContent = wt.time || '';
   _wcSub.textContent  = [wt.season, wt.day_name].filter(Boolean).join(' · ');
 
   _wcEl.classList.add('has-data');
@@ -7776,6 +8296,90 @@ if (_controlsBtn) {
   _controlsBtn.addEventListener('click', () => _setControlsVisible(!_controlsVisible));
   try { if (localStorage.getItem('dnd-controls-visible') === '0') _setControlsVisible(false); } catch (e) {}
 }
+
+// ── Desktop layout metrics (vellum skin, full display only) ─────────────
+// The narration log is a framed container between the left party sidebar and
+// the right corner/settings column, below the scene title. The corner stack
+// (clock → Phone button → settings) is laid out from measured heights so the
+// gaps stay even whatever the font size or clock content. Values land in CSS
+// vars on <html>, consumed by <style id="desktop-layout">.
+(function _deskLayoutInit() {
+  if (document.body.classList.contains('input-only')) return;
+  const root = document.documentElement;
+  const $ = id => document.getElementById(id);
+  let raf = 0;
+  function measure() {
+    raf = 0;
+    if (document.body.classList.contains('input-only')) return;
+    _measureVars();
+    if (typeof _reserveInputSpace === 'function') _reserveInputSpace();
+  }
+  function _measureVars() {
+    const sb = $('sidebar'), wc = $('world-clock'), pm = $('phone-mode-btn'),
+          ac = $('audio-controls'), ip = $('input-panel');
+    const sbOn = sb && sb.classList.contains('has-data') && !sb.classList.contains('hidden');
+    // Corner stack: clock bottom → phone button → settings column.
+    const wcBottom = wc && wc.classList.contains('has-data') ? wc.getBoundingClientRect().bottom : 40;
+    root.style.setProperty('--dl-wc-bottom', Math.round(wcBottom) + 'px');
+    let next = wcBottom + 12;
+    if (pm && getComputedStyle(pm).display !== 'none') {
+      next = wcBottom + 12 + pm.offsetHeight + 12;
+    }
+    root.style.setProperty('--dl-ac-top', Math.round(next) + 'px');
+    if (root.getAttribute('data-skin') === 'editorial') {
+      // Editorial: right edge clears the clock and the launcher rail (measured
+      // by width, so an open drawer sliding the rail does not reflow the log).
+      const rail = $('ed-rail');
+      let ml = innerWidth - (rail ? rail.offsetWidth : 110);
+      if (wc && wc.classList.contains('has-data')) ml = Math.min(ml, wc.getBoundingClientRect().left);
+      _sideColumns(Math.round(innerWidth - ml + 20), sbOn);
+      return;
+    }
+    // Right inset: clear whichever corner element reaches furthest left.
+    let minLeft = innerWidth - 28;
+    [wc, pm, ac, $('journal-btn'), $('dm-help-btn')].forEach(el => {
+      if (!el || getComputedStyle(el).display === 'none') return;
+      const r = el.getBoundingClientRect();
+      if (r.width && r.top < innerHeight) minLeft = Math.min(minLeft, r.left);
+    });
+    if (ac && ac.classList.contains('collapsed')) {
+      const row = $('controls-toggle-row');
+      if (row) minLeft = Math.min(minLeft, row.getBoundingClientRect().left);
+    }
+    root.style.setProperty('--dl-ip-h', (ip ? ip.offsetHeight : 40) + 'px');
+    _sideColumns(Math.round(innerWidth - minLeft + 18), sbOn);
+  }
+  // Both skins: the log is the capped reading column; the party sidebar takes
+  // what is left between it and the left edge.
+  function _sideColumns(dlRight, sbOn) {
+    root.style.setProperty('--dl-right', dlRight + 'px');
+    // Left sidebar fills what the capped reading column (#text-content max-width)
+    // leaves free: viewport − right column − log column − 24px gap − 24px air.
+    const tc = $('text-content'), ts = $('text-scroll');
+    const textW = tc ? parseFloat(getComputedStyle(tc).maxWidth) || 540 : 540;
+    const tsCs = ts ? getComputedStyle(ts) : null;
+    const pad = tsCs ? (parseFloat(tsCs.paddingLeft) || 0) + (parseFloat(tsCs.paddingRight) || 0) : 0;
+    const sbW = Math.min(300, Math.max(210, Math.floor(innerWidth - dlRight - textW - pad - 48)));
+    root.style.setProperty('--dl-sb-w', sbW + 'px');
+    root.style.setProperty('--dl-left', (sbOn ? sbW + 24 : 124) + 'px');
+  }
+  function schedule() { if (!raf) raf = requestAnimationFrame(measure); }
+  window._deskLayout = schedule;
+  addEventListener('resize', schedule);
+  const mo = new MutationObserver(schedule);
+  ['sidebar', 'audio-controls', 'world-clock', 'input-panel'].forEach(id => {
+    const el = $(id);
+    if (el) mo.observe(el, { attributes: true, attributeFilter: ['class', 'style'] });
+  });
+  mo.observe(root, { attributes: true, attributeFilter: ['data-skin', 'data-theme'] });
+  const ro = window.ResizeObserver ? new ResizeObserver(schedule) : null;
+  if (ro) ['world-clock', 'input-panel', 'audio-controls', 'sidebar'].forEach(id => { const el = $(id); if (el) ro.observe(el); });
+  // #phone-mode-btn is created later in init; pick it up once the page settles.
+  const late = () => { const pm = $('phone-mode-btn'); if (ro && pm) ro.observe(pm); schedule(); };
+  if (document.readyState === 'complete') setTimeout(late, 0); else addEventListener('load', late);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(schedule);
+  schedule();
+})();
 
 // Toggle button becomes visible once sidebar has data (called from SSE handler)
 
@@ -7893,10 +8497,12 @@ function connect() {
       clearDisplay();
     }
     if (payload.replay_batch) {
-      renderReplayBatch(payload.replay_batch);
+      _ttsSuppressAuto++;   // history: no auto-narrate
+      try { renderReplayBatch(payload.replay_batch); } finally { _ttsSuppressAuto--; }
     }
     if (payload.replay) {
-      renderReplay(payload.replay);  // legacy fallback
+      _ttsSuppressAuto++;
+      try { renderReplay(payload.replay); } finally { _ttsSuppressAuto--; }  // legacy fallback
     }
     if (payload.scene) {
       applyScene(payload.scene);
@@ -7942,6 +8548,25 @@ function connect() {
 
 connect();
 
+// A phone that sleeps or backgrounds the tab (iOS Safari especially) can come
+// back with an EventSource that still reports OPEN but receives nothing, and
+// onerror never fires, so the feed silently freezes: new narration and the
+// player's own echoed lines never arrive. Reopen the stream on resume; the
+// server's replay_batch then rebuilds the feed.
+let _hiddenSince = 0;
+function _reconnectStream() {
+  if (evtSource) { evtSource.onerror = null; evtSource.close(); }
+  reconnectDelay = 1000;
+  connect();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { _hiddenSince = Date.now(); return; }
+  if (_hiddenSince && Date.now() - _hiddenSince > 10000) _reconnectStream();
+  _hiddenSince = 0;
+});
+window.addEventListener('pageshow', e => { if (e.persisted) _reconnectStream(); });
+window.addEventListener('online', _reconnectStream);
+
 // ── Input-only mode for mobile players ───────────────────────────────────
 // Triggered by either:
 //   ?view=input              — explicit (long form, still supported)
@@ -7955,6 +8580,7 @@ connect();
   const _inputMode = _qp.get('view') === 'input' || _qp.has('char') || _qp.has('character');
   if (_inputMode) {
     document.body.classList.add('input-only');
+    charDelay = 72;  // phone types at half the desktop speed (the speed toggle is hidden here)
     const ip = document.getElementById('input-panel');
     if (ip) ip.classList.remove('collapsed');
     // Move tab hosts the real story feed above the action box: relocate
@@ -8207,7 +8833,10 @@ function _initModeSwitcher(inputMode) {
       ['view', 'char', 'character'].forEach(k => url.searchParams.delete(k));
       window.location.href = url.pathname + (url.searchParams.toString() ? '?' + url.searchParams.toString() : '');
     });
-    document.body.appendChild(btn);
+    // Phone: sit in the action footer beside Stage instead of floating over it
+    const footer = document.getElementById('input-footer');
+    if (footer) footer.insertBefore(btn, footer.firstChild);
+    else document.body.appendChild(btn);
     return;
   }
 
@@ -8245,8 +8874,8 @@ function _setActiveTab(tab) {
   // Notes: load now, then poll while the tab stays open.
   clearInterval(window._phoneNotesTimer);
   if (tab === 'notes') {
-    _loadPhoneNotes();
-    window._phoneNotesTimer = setInterval(_loadPhoneNotes, 20000);
+    _loadPhoneJournal();
+    window._phoneNotesTimer = setInterval(_loadPhoneJournal, 20000);
   }
   // Back on Move: the log was hidden, so jump to the newest text.
   if (tab === 'move' && !userScrolledUp) {
@@ -8283,6 +8912,59 @@ function _phoneBoundPlayer() {
            || (names.length === 1 ? names[0] : null);
   return hit ? _playerData[hit] : null;
 }
+
+// ── Faction / quest cards (shared by the TV sidebar and the phone Sheet) ──
+// Multi-line cards: text wraps, a status/stance badge per card. A standing
+// like "Allied (Ysolde, Huntswoman)" splits into the stance word (badge +
+// colour) and the parenthetical note. Resolved/failed quests collapse under a
+// "Resolved (n)" toggle whose open state survives re-renders.
+// (Function-scoped constants: the phone init path can call these before this
+// part of the script has run, so no top-level const/let here.)
+var _fqResolvedOpen = _fqResolvedOpen || false;
+function _fqSplit(s) {
+  s = String(s || '').trim();
+  let m = s.match(/^(.*?)\s*\((.*)\)\s*$/);
+  if (m && m[1]) return { head: m[1], note: m[2].trim() };
+  m = s.match(/^(.*?)\s*[;,:—–]\s*(.+)$/);
+  if (m && m[1]) return { head: m[1], note: m[2].trim() };
+  return { head: s, note: '' };
+}
+function _fqStatus(q) { return String(q.status || '').trim().toLowerCase().split(/[\s(]/)[0]; }
+function _fqQuestCard(q) {
+  const s = _fqStatus(q);
+  const cls = ['active', 'threat', 'resolved', 'failed'].includes(s) ? s : 'unknown';
+  const note = q.note || q.notes || '';
+  return `<div class="fq-card fq-quest fq-${cls}">`
+       + `<span class="fq-badge sb-quest-status ${cls}">${_escHtml(q.status || '—')}</span>`
+       + `<span class="fq-name sb-quest-name">${_escHtml(q.name || '—')}</span>`
+       + (note ? `<span class="fq-note">${_escHtml(note)}</span>` : '')
+       + `</div>`;
+}
+function _fqFactionCard(f) {
+  const sp = _fqSplit(f.standing);
+  const s = sp.head.toLowerCase();
+  const cls = ['allied', 'friendly', 'neutral', 'unfriendly', 'suspicious', 'hostile'].includes(s) ? s : 'unknown';
+  const note = [sp.note, f.note || f.notes || f.attitude || ''].filter(Boolean).join(' · ');
+  return `<div class="fq-card fq-faction fq-${cls}">`
+       + `<span class="fq-badge sb-faction-standing ${cls}">${_escHtml(sp.head || '—')}</span>`
+       + `<span class="fq-name sb-faction-name">${_escHtml(f.name || '—')}</span>`
+       + (note ? `<span class="fq-note">${_escHtml(note)}</span>` : '')
+       + `</div>`;
+}
+function _fqQuestsHtml(quests) {
+  const rank = q => ({ threat: 0, active: 1 })[_fqStatus(q)] ?? 2;
+  const isDone = q => ['resolved', 'failed'].includes(_fqStatus(q));
+  const open = quests.map((q, i) => [q, i]).filter(x => !isDone(x[0]))
+                     .sort((a, b) => (rank(a[0]) - rank(b[0])) || a[1] - b[1]).map(x => x[0]);
+  const done = quests.filter(isDone);
+  let html = open.map(_fqQuestCard).join('');
+  if (done.length) {
+    html += `<details class="fq-done"${_fqResolvedOpen ? ' open' : ''} ontoggle="_fqResolvedOpen=this.open">`
+          + `<summary>Resolved (${done.length})</summary>${done.map(_fqQuestCard).join('')}</details>`;
+  }
+  return html;
+}
+function _fqFactionsHtml(factions) { return factions.map(_fqFactionCard).join(''); }
 
 function _renderPhoneLive(stats) {
   if (!document.body.classList.contains('input-only')) return;
@@ -8328,18 +9010,12 @@ function _renderPhoneLive(stats) {
       (p.conditions || []).forEach(c => condRows.push(row(c, 'sb-quest-status threat', 'active')));
       if (p.concentration) condRows.push(row(p.concentration, 'sb-quest-status active', 'concentrating'));
     }
-    const FS = ['allied', 'friendly', 'neutral', 'unfriendly', 'suspicious', 'hostile'];
-    const QS = ['active', 'threat', 'resolved', 'failed'];
     live.innerHTML =
         section('Conditions', condRows)
-      + section('Quests', (_phoneLive.quests || []).map(q => {
-          const s = (q.status || '').toLowerCase();
-          return row(q.name || '—', 'sb-quest-status ' + (QS.includes(s) ? s : 'unknown'), q.status || '—');
-        }))
-      + section('Factions', (_phoneLive.factions || []).map(f => {
-          const s = (f.standing || '').toLowerCase();
-          return row(f.name || '—', 'sb-faction-standing ' + (FS.includes(s) ? s : 'unknown'), f.standing || '—');
-        }));
+      + ((_phoneLive.quests || []).length
+          ? section('Quests', [`<div class="fq-list">${_fqQuestsHtml(_phoneLive.quests)}</div>`]) : '')
+      + ((_phoneLive.factions || []).length
+          ? section('Factions', [`<div class="fq-list">${_fqFactionsHtml(_phoneLive.factions)}</div>`]) : '');
   }
 }
 
@@ -8353,6 +9029,7 @@ async function _loadPhoneNotes() {
   if (_phoneNotesMd === null) status.textContent = 'Loading…';
   try {
     const res = await fetch('/journal', { headers: _authHeaders(), cache: 'no-store' });
+    if (_phoneJournalView !== 'notes') return;
     if (!res.ok) {
       status.textContent = res.status === 404 ? 'No journal in this campaign yet.' : `Could not load notes (${res.status})`;
       return;
@@ -8366,6 +9043,224 @@ async function _loadPhoneNotes() {
     pane.scrollTop = top;
   } catch (e) {
     status.textContent = `Network error — ${e.message || e}`;
+  }
+}
+
+// ── Journal views (Notes / Events / Prices / Maps & plans) ───────────────
+// The Notes tab hosts four views sharing one scroll pane. Each view keeps
+// its own scroll position; the 20 s poll reloads only the visible view.
+let _phoneJournalView = 'notes';
+const _phoneJournalScroll = { notes: 0, events: null, shops: 0, maps: 0 };
+
+function _loadPhoneJournal() {
+  if (_phoneJournalView === 'events') return _loadPhoneEvents();
+  if (_phoneJournalView === 'maps')   return _loadPhoneMaps();
+  if (_phoneJournalView === 'shops')  return _loadPhoneShops();
+  return _loadPhoneNotes();
+}
+
+function _setPhoneJournalView(view) {
+  if (!['notes', 'events', 'shops', 'maps'].includes(view)) return;
+  const pane = document.getElementById('notes-pane');
+  if (!pane) return;
+  _phoneJournalScroll[_phoneJournalView] = pane.scrollTop;
+  _phoneJournalView = view;
+  document.querySelectorAll('.np-view').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+  document.getElementById('np-body').hidden = view !== 'notes';
+  document.getElementById('ne-body').hidden = view !== 'events';
+  document.getElementById('ns-body').hidden = view !== 'shops';
+  document.getElementById('nm-body').hidden = view !== 'maps';
+  document.getElementById('np-status').textContent = '';
+  if (view === 'events') _phoneEventsMd = null;   // force re-render → scroll to newest
+  else pane.scrollTop = _phoneJournalScroll[view] || 0;
+  _loadPhoneJournal();
+}
+
+document.querySelectorAll('.np-view').forEach(b => {
+  b.addEventListener('click', () => _setPhoneJournalView(b.dataset.view));
+});
+
+let _phoneEventsMd = null;
+async function _loadPhoneEvents() {
+  const status = document.getElementById('np-status');
+  const bodyEl = document.getElementById('ne-body');
+  const pane   = document.getElementById('notes-pane');
+  if (!status || !bodyEl) return;
+  if (_phoneEventsMd === null) status.textContent = 'Loading…';
+  try {
+    const res = await fetch('/journal/events', { headers: _authHeaders(), cache: 'no-store' });
+    if (_phoneJournalView !== 'events') return;
+    if (!res.ok) {
+      bodyEl.innerHTML = '';
+      _phoneEventsMd = '';
+      status.textContent = res.status === 404
+        ? 'No events logged yet — they will appear here as the story unfolds.'
+        : `Could not load events (${res.status})`;
+      return;
+    }
+    const md = await res.text();
+    status.textContent = md.trim() ? '' : 'No events logged yet — they will appear here as the story unfolds.';
+    if (md === _phoneEventsMd) return;
+    // Newest is last: stick to the bottom on first render or when already there.
+    const atBottom = _phoneEventsMd === null
+      || pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 40;
+    _phoneEventsMd = md;
+    // One event per line: plain lines become list items so the renderer
+    // doesn't fold consecutive lines into one paragraph.
+    const asList = md.replace(/\r\n/g, '\n').split('\n').map(l =>
+      (l.trim() === '' || /^\s*(#{1,3}\s|[-*]\s|\d+\.\s|\||>|---)/.test(l)) ? l.replace(/^\s*\*\s/, '- ') : '- ' + l.trim()
+    ).join('\n');
+    bodyEl.innerHTML = _renderMarkdown(asList);
+    if (atBottom) requestAnimationFrame(() => { pane.scrollTop = pane.scrollHeight; });
+  } catch (e) {
+    status.textContent = `Network error — ${e.message || e}`;
+  }
+}
+
+// Prices: visited shops only — /journal/shops filters shops.md server-side.
+const _SHOPS_EMPTY = 'No shops visited yet — prices appear here once you trade somewhere.';
+let _phoneShopsMd = null;
+async function _loadPhoneShops() {
+  const status = document.getElementById('np-status');
+  const bodyEl = document.getElementById('ns-body');
+  const pane   = document.getElementById('notes-pane');
+  if (!status || !bodyEl) return;
+  if (_phoneShopsMd === null) status.textContent = 'Loading…';
+  try {
+    const res = await fetch('/journal/shops', { headers: _authHeaders(), cache: 'no-store' });
+    if (_phoneJournalView !== 'shops') return;
+    if (!res.ok) {
+      bodyEl.innerHTML = '';
+      _phoneShopsMd = '';
+      status.textContent = res.status === 404 ? _SHOPS_EMPTY : `Could not load prices (${res.status})`;
+      return;
+    }
+    const md = await res.text();
+    status.textContent = md.trim() ? '' : _SHOPS_EMPTY;
+    if (md === _phoneShopsMd) return;
+    _phoneShopsMd = md;
+    const top = pane.scrollTop;
+    bodyEl.innerHTML = _renderMarkdown(md);
+    pane.scrollTop = top;
+  } catch (e) {
+    status.textContent = `Network error — ${e.message || e}`;
+  }
+}
+
+// Map images are token-protected, so they're fetched with auth headers and
+// shown via blob: URLs (a plain <img src> can't carry X-DND-Token).
+let _phoneMapsKey = null;
+const _phoneMapBlobs = {};
+async function _phoneMapBlobUrl(path) {
+  if (_phoneMapBlobs[path]) return _phoneMapBlobs[path];
+  const res = await fetch('/journal/map/' + path.split('/').map(encodeURIComponent).join('/'),
+                          { headers: _authHeaders() });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const url = URL.createObjectURL(await res.blob());
+  _phoneMapBlobs[path] = url;
+  return url;
+}
+
+// Maps & plans grouped by folder: top-level maps first, then one collapsible
+// section per sub-folder of maps/ (e.g. "Module 1", "Module 2"), oldest first.
+// Inside a module, loose maps (region maps, plans of places) come first, then
+// one nested section per encounter folder (maps/Module 3/mallory-pit/...).
+// Sections start collapsed; open/closed state survives list re-renders.
+function _mapsGroupedHtml(maps, container) {
+  const open = new Set([...container.querySelectorAll('details.nm-group[open]')].map(d => d.dataset.g));
+  const card = (m, i) => `<button class="nm-card" type="button" data-i="${i}">`
+    + `<img class="nm-thumb" alt="">`
+    + `<span class="nm-name">${_escHtml(m.name)}</span></button>`;
+  const top = [], groups = {};
+  maps.forEach((m, i) => {
+    const parts = m.path.split('/');
+    if (parts[0] === 'maps' && parts.length > 2) {
+      const g = groups[parts[1]] = groups[parts[1]] || { loose: [], subs: {}, n: 0 };
+      g.n++;
+      if (parts.length > 3) (g.subs[parts[2]] = g.subs[parts[2]] || []).push(card(m, i));
+      else g.loose.push(card(m, i));
+    } else top.push(card(m, i));
+  });
+  const byName = (a, b) => a.localeCompare(b, undefined, { numeric: true });
+  const pretty = s => s.replace(/[-_]+/g, ' ').replace(/^./, c => c.toUpperCase());
+  const section = (key, title, count, body) =>
+    `<details class="nm-group" data-g="${_escHtml(key)}"${open.has(key) ? ' open' : ''}>`
+    + `<summary>${_escHtml(title)} <span class="nm-count">(${count})</span></summary>${body}</details>`;
+  return top.join('') + Object.keys(groups).sort(byName).map(g => {
+    const { loose, subs, n } = groups[g];
+    const subHtml = Object.keys(subs).sort(byName).map(s =>
+      section(g + '/' + s, pretty(s), subs[s].length, `<div class="nm-grid">${subs[s].join('')}</div>`)).join('');
+    return section(g, g, n, (loose.length ? `<div class="nm-grid">${loose.join('')}</div>` : '') + subHtml);
+  }).join('');
+}
+
+async function _loadPhoneMaps() {
+  const status = document.getElementById('np-status');
+  const bodyEl = document.getElementById('nm-body');
+  if (!status || !bodyEl) return;
+  if (_phoneMapsKey === null) status.textContent = 'Loading…';
+  try {
+    const res = await fetch('/journal/maps', { headers: _authHeaders(), cache: 'no-store' });
+    if (_phoneJournalView !== 'maps') return;
+    if (!res.ok) { status.textContent = `Could not load maps (${res.status})`; return; }
+    const maps = await res.json();
+    status.textContent = maps.length ? '' : 'No maps or plans yet.';
+    const key = JSON.stringify(maps);
+    if (key === _phoneMapsKey) return;
+    _phoneMapsKey = key;
+    // A changed file (new mtime) must be re-fetched.
+    maps.forEach(m => {
+      const k = m.path + '@' + m.mtime;
+      if (_phoneMapBlobs[m.path] && _phoneMapBlobs[m.path + '#k'] !== k) {
+        URL.revokeObjectURL(_phoneMapBlobs[m.path]);
+        delete _phoneMapBlobs[m.path];
+      }
+      _phoneMapBlobs[m.path + '#k'] = k;
+    });
+    bodyEl.innerHTML = _mapsGroupedHtml(maps, bodyEl);
+    bodyEl.querySelectorAll('.nm-card').forEach(card => {
+      const m = maps[+card.dataset.i];
+      card.addEventListener('click', () => _openPhoneMap(m));
+      _phoneMapBlobUrl(m.path).then(u => { card.querySelector('img').src = u; }).catch(() => {});
+    });
+  } catch (e) {
+    status.textContent = `Network error — ${e.message || e}`;
+  }
+}
+
+async function _openPhoneMap(m) {
+  let v = document.getElementById('nm-viewer');
+  if (!v) {
+    v = document.createElement('div');
+    v.id = 'nm-viewer';
+    v.hidden = true;
+    v.innerHTML = '<div id="nm-viewer-bar"><span id="nm-viewer-title"></span>'
+      + '<button type="button" data-z="-1" aria-label="Zoom out">−</button>'
+      + '<button type="button" data-z="1" aria-label="Zoom in">+</button>'
+      + '<a id="nm-viewer-open" target="_blank" rel="noopener" aria-label="Open in new tab">↗</a>'
+      + '<button type="button" id="nm-viewer-close" aria-label="Close">✕</button></div>'
+      + '<div id="nm-viewer-scroll"><img id="nm-viewer-img" alt=""></div>';
+    document.body.appendChild(v);
+    v.querySelector('#nm-viewer-close').addEventListener('click', () => { v.hidden = true; });
+    v.querySelectorAll('[data-z]').forEach(b => b.addEventListener('click', () => {
+      const img = document.getElementById('nm-viewer-img');
+      const z = Math.max(1, Math.min(6, (+img.dataset.zoom || 1) + (+b.dataset.z)));
+      img.dataset.zoom = z;
+      img.style.width = (z * 100) + '%';
+    }));
+  }
+  const img = document.getElementById('nm-viewer-img');
+  document.getElementById('nm-viewer-title').textContent = m.name;
+  img.dataset.zoom = 1;
+  img.style.width = '100%';
+  img.removeAttribute('src');
+  v.hidden = false;
+  try {
+    const u = await _phoneMapBlobUrl(m.path);
+    img.src = u;
+    document.getElementById('nm-viewer-open').href = u;
+  } catch (e) {
+    document.getElementById('nm-viewer-title').textContent = `${m.name} — could not load (${e.message || e})`;
   }
 }
 
@@ -8396,6 +9291,22 @@ async function _loadCharacterSheet() {
     }
     const md = await res.text();
     bodyEl.innerHTML = _renderMarkdown(md);
+    // Sheet union: put the structured sheet (stat pushes) above the character file.
+    const key = Object.keys(_playerData || {}).find(k => k.toLowerCase() === ch.toLowerCase())
+             || Object.keys(_playerData || {}).find(k => k.toLowerCase().startsWith(ch.toLowerCase()));
+    if (key) {
+      const st = document.createElement('div');
+      st.className = 'cp-struct';
+      st.dataset.playerName = key;   // lets the SRD tap handler resolve level
+      if (_fillSheet(key, st, false)) {
+        const hr = document.createElement('div');
+        hr.className = 'sm-section-title';
+        hr.textContent = 'Character file';
+        st.appendChild(_smDivider());
+        st.appendChild(hr);
+        bodyEl.prepend(st);
+      }
+    }
     status.textContent = '';
   } catch (e) {
     status.textContent = `Network error — ${e.message || e}`;
@@ -8407,14 +9318,50 @@ async function _loadCharacterSheet() {
 // the campaign template: # ## ### headers, **bold**, *italic*, - bullet lists,
 // and GitHub-style pipe tables. Not a full CommonMark implementation; deliberately
 // small so we don't drag in a dependency for one read-only viewer.
+// Obsidian extras: YAML frontmatter is dropped, trailing block IDs (" ^id")
+// are hidden, and [[wikilinks]] render as plain label text (span.wl) — never
+// as links, and nothing but the chosen label is ever shown.
+function _wikiLabel(inner) {
+  inner = inner.replace(/\\\|/g, '|');            // Obsidian's \| inside tables
+  const bar = inner.indexOf('|');
+  if (bar >= 0) {
+    const label = inner.slice(bar + 1).trim();
+    if (label) return label;
+    inner = inner.slice(0, bar);
+  }
+  const file = () => inner.split('#')[0].trim().split('/').pop().replace(/\.md$/i, '').trim();
+  const hash = inner.lastIndexOf('#');
+  if (hash >= 0) {
+    const after = inner.slice(hash + 1).trim();
+    if (after && !after.startsWith('^')) return after;   // [[note#Heading]] → Heading
+    return file();                                        // [[note#^block]] → note
+  }
+  return file();
+}
+
 function _renderMarkdown(md) {
   const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const inline = (s) => esc(s)
-    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/(^|[\s(])\*([^*\n]+)\*/g, '$1<em>$2</em>')
-    .replace(/(^|[\s(])_([^_\n]+)_/g, '$1<em>$2</em>');
+  const inline = (s) => {
+    const wl = [];
+    s = s.replace(/\u0000/g, '').replace(/!?\[\[([^\[\]\n]+?)\]\]/g, (_, inner) => {
+      wl.push(_wikiLabel(inner));
+      return '\u0000' + (wl.length - 1) + '\u0000';
+    });
+    return esc(s)
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/(^|[\s(])\*([^*\n]+)\*/g, '$1<em>$2</em>')
+      .replace(/(^|[\s(])_([^_\n]+)_/g, '$1<em>$2</em>')
+      .replace(/\u0000(\d+)\u0000/g, (_, n) => wl[+n] ? `<span class="wl">${esc(wl[+n])}</span>` : '');
+  };
 
-  const lines = md.replace(/\r\n/g, '\n').split('\n');
+  let lines = md.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').split('\n');
+  // YAML frontmatter: a leading "---" line up to and including the next "---" line.
+  if (lines.length && lines[0].trim() === '---') {
+    const end = lines.findIndex((l, k) => k > 0 && l.trim() === '---');
+    if (end > 0) lines = lines.slice(end + 1);
+  }
+  // Obsidian block IDs: " ^some-id" at the end of a line, or alone on a line.
+  lines = lines.map(l => /^\s*\^[A-Za-z0-9-]+\s*$/.test(l) ? '' : l.replace(/\s\^[A-Za-z0-9-]+\s*$/, ''));
   const out = [];
   let i = 0;
   while (i < lines.length) {
@@ -8426,7 +9373,7 @@ function _renderMarkdown(md) {
     if (/^---+\s*$/.test(line)) { out.push('<hr>'); i++; continue; }
     // Table — header row followed by separator row of dashes/pipes.
     if (line.includes('|') && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}.*\|/.test(lines[i+1])) {
-      const cells = (s) => s.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|').map(c => c.trim());
+      const cells = (s) => s.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split(/\|(?![^\[]*\]\])/).map(c => c.trim());
       const head = cells(line);
       const rows = [];
       i += 2;
@@ -8490,9 +9437,9 @@ function _renderMarkdown(md) {
   return out.join('\n');
 }
 
-// ── Journal panel (player's notes file) ──────────────────────────────────
-// Reloads on open and every 20 s while open, so notes the DM writes at scene
-// boundaries appear without a page refresh. Scroll position is kept.
+// ── Journal panel (Notes / Events / Prices / Maps & plans) ───────────────
+// Same four views and sources as the phone Notes tab. Reloads the visible
+// view on open and every 20 s while open; each view keeps its own scroll.
 (function _initJournal() {
   const btn    = document.getElementById('journal-btn');
   const panel  = document.getElementById('journal-panel');
@@ -8500,28 +9447,123 @@ function _renderMarkdown(md) {
   const bodyEl = document.getElementById('journal-body');
   const status = document.getElementById('journal-status');
   const title  = document.getElementById('journal-title');
+  const els    = {
+    notes:  document.getElementById('journal-notes'),
+    events: document.getElementById('journal-events'),
+    shops:  document.getElementById('journal-shops'),
+    maps:   document.getElementById('journal-maps'),
+  };
+  const last   = { notes: null, events: null, shops: null, maps: null };
+  const scroll = { notes: 0, events: null, shops: 0, maps: 0 };
+  let view  = 'notes';
   let timer = null;
-  let lastMd = null;
+
+  async function loadNotes() {
+    const res = await fetch('/journal', { headers: _authHeaders(), cache: 'no-store' });
+    if (view !== 'notes') return;
+    if (!res.ok) {
+      status.textContent = res.status === 404 ? 'No journal in this campaign yet.' : `Could not load journal (${res.status})`;
+      return;
+    }
+    const t = res.headers.get('X-Journal-Title');
+    if (t) title.textContent = t;
+    const md = await res.text();
+    status.textContent = '';
+    if (md === last.notes) return;
+    last.notes = md;
+    const top = bodyEl.scrollTop;
+    els.notes.innerHTML = _renderMarkdown(md);
+    bodyEl.scrollTop = top;
+  }
+
+  async function loadEvents() {
+    const res = await fetch('/journal/events', { headers: _authHeaders(), cache: 'no-store' });
+    if (view !== 'events') return;
+    const empty = 'No events logged yet — they will appear here as the story unfolds.';
+    if (!res.ok) {
+      els.events.innerHTML = '';
+      last.events = '';
+      status.textContent = res.status === 404 ? empty : `Could not load events (${res.status})`;
+      return;
+    }
+    const md = await res.text();
+    status.textContent = md.trim() ? '' : empty;
+    if (md === last.events) return;
+    // Newest is last: stick to the bottom on first render or when already there.
+    const atBottom = last.events === null
+      || bodyEl.scrollTop + bodyEl.clientHeight >= bodyEl.scrollHeight - 40;
+    last.events = md;
+    const asList = md.replace(/\r\n/g, '\n').split('\n').map(l =>
+      (l.trim() === '' || /^\s*(#{1,3}\s|[-*]\s|\d+\.\s|\||>|---)/.test(l)) ? l.replace(/^\s*\*\s/, '- ') : '- ' + l.trim()
+    ).join('\n');
+    els.events.innerHTML = _renderMarkdown(asList);
+    if (atBottom) requestAnimationFrame(() => { bodyEl.scrollTop = bodyEl.scrollHeight; });
+  }
+
+  async function loadShops() {
+    const res = await fetch('/journal/shops', { headers: _authHeaders(), cache: 'no-store' });
+    if (view !== 'shops') return;
+    if (!res.ok) {
+      els.shops.innerHTML = '';
+      last.shops = '';
+      status.textContent = res.status === 404 ? _SHOPS_EMPTY : `Could not load prices (${res.status})`;
+      return;
+    }
+    const md = await res.text();
+    status.textContent = md.trim() ? '' : _SHOPS_EMPTY;
+    if (md === last.shops) return;
+    last.shops = md;
+    const top = bodyEl.scrollTop;
+    els.shops.innerHTML = _renderMarkdown(md);
+    bodyEl.scrollTop = top;
+  }
+
+  async function loadMaps() {
+    const res = await fetch('/journal/maps', { headers: _authHeaders(), cache: 'no-store' });
+    if (view !== 'maps') return;
+    if (!res.ok) { status.textContent = `Could not load maps (${res.status})`; return; }
+    const maps = await res.json();
+    status.textContent = maps.length ? '' : 'No maps or plans yet.';
+    const key = JSON.stringify(maps);
+    if (key === last.maps) return;
+    last.maps = key;
+    // A changed file (new mtime) must be re-fetched (blob cache shared with the phone view).
+    maps.forEach(m => {
+      const k = m.path + '@' + m.mtime;
+      if (_phoneMapBlobs[m.path] && _phoneMapBlobs[m.path + '#k'] !== k) {
+        URL.revokeObjectURL(_phoneMapBlobs[m.path]);
+        delete _phoneMapBlobs[m.path];
+      }
+      _phoneMapBlobs[m.path + '#k'] = k;
+    });
+    els.maps.innerHTML = _mapsGroupedHtml(maps, els.maps);
+    els.maps.querySelectorAll('.nm-card').forEach(card => {
+      const m = maps[+card.dataset.i];
+      card.addEventListener('click', () => _openPhoneMap(m));
+      _phoneMapBlobUrl(m.path).then(u => { card.querySelector('img').src = u; }).catch(() => {});
+    });
+  }
 
   async function load() {
     try {
-      const res = await fetch('/journal', { headers: _authHeaders(), cache: 'no-store' });
-      if (!res.ok) {
-        status.textContent = res.status === 404 ? 'No journal in this campaign yet.' : `Could not load journal (${res.status})`;
-        return;
-      }
-      const t = res.headers.get('X-Journal-Title');
-      if (t) title.textContent = t;
-      const md = await res.text();
-      status.textContent = '';
-      if (md === lastMd) return;
-      lastMd = md;
-      const top = bodyEl.scrollTop;
-      bodyEl.innerHTML = _renderMarkdown(md);
-      bodyEl.scrollTop = top;
+      if (view === 'events') await loadEvents();
+      else if (view === 'maps') await loadMaps();
+      else if (view === 'shops') await loadShops();
+      else await loadNotes();
     } catch (e) {
       status.textContent = `Network error — ${e.message || e}`;
     }
+  }
+  function setView(v) {
+    if (!(v in els) || v === view) return;
+    scroll[view] = bodyEl.scrollTop;
+    view = v;
+    panel.querySelectorAll('.jv-view').forEach(b => b.classList.toggle('active', b.dataset.view === v));
+    Object.keys(els).forEach(k => { els[k].hidden = k !== v; });
+    status.textContent = '';
+    if (v === 'events') last.events = null;   // force re-render → scroll to newest
+    else bodyEl.scrollTop = scroll[v] || 0;
+    load();
   }
   function open() {
     panel.hidden = false;
@@ -8535,10 +9577,16 @@ function _renderMarkdown(md) {
     clearInterval(timer);
     timer = null;
   }
+  panel.querySelectorAll('.jv-view').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
   btn.addEventListener('click', e => { e.stopPropagation(); panel.hidden ? open() : close(); });
   document.getElementById('journal-close').addEventListener('click', close);
-  document.getElementById('journal-refresh').addEventListener('click', () => { lastMd = null; load(); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) close(); });
+  document.getElementById('journal-refresh').addEventListener('click', () => { last[view] = null; load(); });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    const viewer = document.getElementById('nm-viewer');
+    if (viewer && !viewer.hidden) { viewer.hidden = true; return; }
+    if (!panel.hidden) close();
+  });
 })();
 
 // ── Shared HTML-entity escape ────────────────────────────────────────────
