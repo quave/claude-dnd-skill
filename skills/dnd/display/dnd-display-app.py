@@ -834,6 +834,7 @@ def _is_chrome(line: str) -> bool:
     lines like "│ The tavern smells of ale │" are NOT filtered — only pure
     border rows (all box chars, no letters) are treated as chrome.
     """
+    return False  # local patch: never drop narration as chrome
     stripped = line.strip()
 
     if not stripped:
