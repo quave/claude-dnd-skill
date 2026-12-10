@@ -1,9 +1,18 @@
-"""Narrator TTS via Gemini Flash TTS (Google AI Studio API key).
+"""Narrator TTS: local Kokoro server (default) or Gemini Flash TTS (dormant).
 
-Server-side wrapper called by /tts in dnd-display-app.py. Reads the API key
-from DND_TTS_KEY env var → GEMINI_API_KEY env var → ~/.config/claude-dnd/tts.key
-(in that order). Returns None on any failure so the caller can silently
-degrade to text-only narration.
+Server-side wrapper called by /tts in dnd-display-app.py. The backend is
+DND_TTS_BACKEND: "kokoro" (default) or "gemini".
+
+kokoro: POSTs to the local Kokoro server (roleplay/tts-server/server.py,
+DND_KOKORO_URL, default http://127.0.0.1:8765). No API key, no quota. An
+optional `## Pronunciation` table (| Name | IPA |) in the campaign's world.md
+rewrites names to Kokoro's `[Name](/IPA/)` markup before synthesis.
+
+gemini: reads the API key from DND_TTS_KEY env var → GEMINI_API_KEY env var →
+~/.config/claude-dnd/tts.key (in that order).
+
+Returns None on any failure so the caller can silently degrade to text-only
+narration.
 
 stdlib only — no requests, no google-cloud-sdk, no dependencies.
 Setup walkthrough: docs/SKILL-tts.md.
@@ -48,6 +57,13 @@ GEMINI_TTS_URL = f"{_GEMINI_BASE}{GEMINI_TTS_MODEL}:generateContent"
 
 SAMPLE_RATE = 24000   # the browser player expects L16 mono @ 24 kHz
 
+BACKEND = (os.environ.get("DND_TTS_BACKEND") or "kokoro").strip().lower()
+if BACKEND not in ("kokoro", "gemini"):
+    BACKEND = "kokoro"
+KOKORO_URL = (os.environ.get("DND_KOKORO_URL") or
+              f"http://127.0.0.1:{os.environ.get('DND_KOKORO_PORT', '8765')}").rstrip("/")
+KOKORO_TIMEOUT = 120.0   # a 2000-char block takes a few seconds warm; calls queue
+
 # On-disk audio cache: replays and page reloads cost no quota.
 CACHE_MAX_BYTES = int(os.environ.get("DND_TTS_CACHE_MB", "200")) * 1024 * 1024
 
@@ -57,13 +73,22 @@ KEY_FILE = Path.home() / ".config" / "claude-dnd" / "tts.key"
 # subset keeps the per-block dropdown scannable. Extend VALID_VOICES and
 # the matching arrays in display/templates/index.html if you want the
 # full catalog.
-VALID_VOICES = frozenset({
-    # Male
-    "Charon", "Enceladus", "Fenrir", "Umbriel",
-    # Female
-    "Aoede", "Gacrux", "Kore", "Vindemiatrix", "Zephyr",
-})
-DEFAULT_VOICE = "Enceladus"
+GEMINI_VOICES_MALE = ["Charon", "Enceladus", "Fenrir", "Umbriel"]
+GEMINI_VOICES_FEMALE = ["Aoede", "Gacrux", "Kore", "Vindemiatrix", "Zephyr"]
+GEMINI_DEFAULT_VOICE = "Enceladus"
+
+# Kokoro voices served by tts-server/server.py (keep its VOICES in sync).
+KOKORO_VOICES_FEMALE = ["af_kore", "af_heart", "af_bella", "bf_emma", "bf_isabella"]
+KOKORO_VOICES_MALE = ["am_fenrir", "am_michael", "bm_george", "bm_fable"]
+KOKORO_DEFAULT_VOICE = "af_kore"
+
+if BACKEND == "kokoro":
+    VOICES_FEMALE, VOICES_MALE, DEFAULT_VOICE = (
+        KOKORO_VOICES_FEMALE, KOKORO_VOICES_MALE, KOKORO_DEFAULT_VOICE)
+else:
+    VOICES_FEMALE, VOICES_MALE, DEFAULT_VOICE = (
+        GEMINI_VOICES_FEMALE, GEMINI_VOICES_MALE, GEMINI_DEFAULT_VOICE)
+VALID_VOICES = frozenset(VOICES_FEMALE + VOICES_MALE)
 
 # Gemini Flash TTS responses degrade in latency past this point and may
 # truncate. Bigger blocks should be chunked by the caller; the narration
@@ -112,7 +137,10 @@ def key_source() -> str:
     """Return a human description of where the key came from, for diagnostics.
 
     Used by the verify path and the /dnd load surface — does not return the key.
+    The Kokoro backend needs no key, so it is never "unset".
     """
+    if BACKEND == "kokoro":
+        return f"kokoro:{KOKORO_URL} (no key needed)"
     for env in ("DND_TTS_KEY", "GEMINI_API_KEY"):
         v = os.environ.get(env)
         if v and v.strip():
@@ -127,7 +155,8 @@ def key_source() -> str:
 class TtsError(Exception):
     """Raised by synthesize_strict; caught by synthesize to fail silently.
 
-    .kind is "quota" when every model was quota-exhausted, else "error".
+    .kind is "quota" when every model was quota-exhausted, "down" when the
+    Kokoro server can't be reached, else "error".
     """
 
     def __init__(self, msg: str, kind: str = "error", retry_after: int = 0):
@@ -334,6 +363,92 @@ def _call_model(model: str, key: str, text: str, voice: str, timeout: float) -> 
     return pcm
 
 
+# ── Kokoro backend ──────────────────────────────────────────────────────────
+
+_pron_cache: dict[str, tuple[float, list[tuple[str, str]]]] = {}
+_PRON_HEAD = re.compile(r"^##\s+Pronunciation\s*$", re.MULTILINE)
+
+
+def load_pronunciation(path) -> list[tuple[str, str]]:
+    """Parse world.md → `## Pronunciation` table rows `| Name | IPA |`.
+
+    Cached by file mtime, so edits take effect on the next request.
+    """
+    if not path:
+        return []
+    p = Path(path)
+    try:
+        mtime = p.stat().st_mtime
+    except OSError:
+        return []
+    hit = _pron_cache.get(str(p))
+    if hit and hit[0] == mtime:
+        return hit[1]
+    rows: list[tuple[str, str]] = []
+    try:
+        text = p.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    m = _PRON_HEAD.search(text)
+    if m:
+        for line in text[m.end():].splitlines():
+            if line.startswith("#"):
+                break   # next heading ends the section
+            line = line.strip()
+            if not line.startswith("|"):
+                continue
+            cells = [c.strip() for c in line.strip("|").split("|")]
+            if len(cells) < 2 or not cells[0] or not cells[1]:
+                continue
+            name, ipa = cells[0], cells[1].strip("/ ")
+            if set(name) <= set("-: ") or name.lower() == "name" or not ipa:
+                continue   # separator / header row
+            rows.append((name, ipa))
+    _pron_cache[str(p)] = (mtime, rows)
+    return rows
+
+
+def apply_pronunciation(text: str, path) -> str:
+    """Rewrite each table name to Kokoro markup `[Name](/IPA/)` (longest first)."""
+    rows = load_pronunciation(path)
+    if not rows or not text:
+        return text
+    ipa = {n: i for n, i in rows}
+    alt = "|".join(re.escape(n) for n in sorted(ipa, key=len, reverse=True))
+    pat = re.compile(r"(?<![\w\[])(" + alt + r")(?![\w\]])")
+    return pat.sub(lambda m: f"[{m.group(1)}](/{ipa[m.group(1)]}/)", text)
+
+
+def _kokoro_call(text: str, voice: str, timeout: float) -> bytes:
+    req = urllib.request.Request(
+        f"{KOKORO_URL}/synth",
+        data=json.dumps({"text": text, "voice": voice}).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            pcm = resp.read()
+    except urllib.error.HTTPError as e:
+        raise TtsError(f"kokoro: http {e.code}") from e
+    except (urllib.error.URLError, ConnectionError) as e:
+        raise TtsError("kokoro down", kind="down") from e
+    except Exception as e:
+        raise TtsError(f"kokoro: unexpected: {e}") from e
+    if not pcm:
+        raise TtsError("kokoro: empty pcm payload")
+    return pcm
+
+
+def kokoro_health(timeout: float = 2.0) -> Optional[dict]:
+    """GET /health from the Kokoro server; None if it is down."""
+    try:
+        with urllib.request.urlopen(f"{KOKORO_URL}/health", timeout=timeout) as r:
+            return json.loads(r.read())
+    except Exception:
+        return None
+
+
 def synthesize_strict(
     text: str,
     voice: str = DEFAULT_VOICE,
@@ -349,10 +464,13 @@ def synthesize_info(
     voice: str = DEFAULT_VOICE,
     timeout: float = DEFAULT_TIMEOUT,
     use_cache: bool = True,
+    pron_file=None,
 ) -> tuple[bytes, str, bool]:
     """Like synthesize_strict but returns (pcm, model, from_cache).
 
-    Tries GEMINI_TTS_MODELS in order, skipping quota-exhausted ones.
+    kokoro: applies pron_file's pronunciation table, then cache → server.
+    Raises TtsError(kind="down") if the server can't be reached.
+    gemini: tries GEMINI_TTS_MODELS in order, skipping quota-exhausted ones.
     Raises TtsError (kind="quota" if all models are out of quota).
     """
     global last_model
@@ -363,6 +481,21 @@ def synthesize_info(
         text = text[:MAX_TEXT_CHARS]
     if voice not in VALID_VOICES:
         voice = DEFAULT_VOICE
+
+    if BACKEND == "kokoro":
+        # The cache key is (backend, voice, transformed text): editing the
+        # pronunciation table changes the key, so old audio is not reused.
+        text = apply_pronunciation(text, pron_file)
+        if use_cache:
+            hit = cache_get("kokoro", voice, text)
+            if hit:
+                last_model = "kokoro (cache)"
+                return hit, "kokoro", True
+        pcm = _kokoro_call(text, voice, max(timeout, KOKORO_TIMEOUT))
+        last_model = "kokoro"
+        if use_cache:
+            _cache_put("kokoro", voice, text, pcm)
+        return pcm, "kokoro", False
 
     if use_cache:
         for model in GEMINI_TTS_MODELS:
@@ -417,7 +550,7 @@ def _cli() -> int:
     import sys
 
     p = argparse.ArgumentParser(
-        description="Verify Gemini Flash TTS setup for the DnD display companion.",
+        description="Verify the TTS setup (DND_TTS_BACKEND: kokoro | gemini) for the DnD display companion.",
     )
     p.add_argument(
         "--test", action="store_true",
@@ -447,10 +580,12 @@ def _cli() -> int:
         print("  → no key found. See docs/SKILL-tts.md to configure one.")
         return 2
 
-    print(f"Models (in order): {', '.join(GEMINI_TTS_MODELS)}")
+    print(f"Backend: {BACKEND}")
+    if BACKEND == "gemini":
+        print(f"Models (in order): {', '.join(GEMINI_TTS_MODELS)}")
     print(f"Voice: {args.voice}")
     print(f"Text:  {args.text!r}")
-    print("Calling Gemini Flash TTS…")
+    print("Calling TTS…")
     try:
         pcm = synthesize_strict(args.text, args.voice)
     except TtsError as e:

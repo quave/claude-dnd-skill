@@ -8,6 +8,8 @@
 <meta name="dnd-token" content="{{ lan_token }}">
 <meta name="narrator-voice" content="{{ narrator_voice }}">
 <meta name="tts-available" content="{{ '1' if tts_available else '0' }}">
+<meta name="tts-backend" content="{{ tts_backend }}">
+<meta name="tts-voices" content="{{ tts_voices }}">
 
 <!-- Theme anti-FOUC. Runs synchronously before the stylesheet parses so the
      correct data-theme attribute is on <html> before any rule resolves —
@@ -3739,6 +3741,7 @@
     color:#CFC7B5; font-family:'Syne',sans-serif; font-weight:700; font-size:11px; letter-spacing:.12em; text-transform:uppercase;
     padding:15px 16px; cursor:pointer; -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
   .ph-set-opt:last-child{ border-bottom:0; }
+  .ph-set-opt[hidden]{ display:none; }
   .ph-set-opt strong{ color:#FF7A2D; font-weight:800; font-size:12px; }
   .ph-set-opt:active{ background:rgba(255,255,255,.06); }
   /* Phone-side <select> chip — matches the strong-text color of the cycle
@@ -4279,6 +4282,7 @@
   <div id="ph-set-menu" role="menu">
     <button class="ph-set-opt" id="ph-theme-opt" type="button"><span>Theme</span><strong id="ph-theme-val">Dark</strong></button>
     <label class="ph-set-opt ph-set-row" id="ph-skin-opt"><span>Style</span><select id="ph-skin-select" class="ph-set-select" aria-label="Display style"><option value="vellum">Vellum</option><option value="editorial">Editorial</option></select></label>
+    <button class="ph-set-opt" id="ph-narrate-opt" type="button" hidden><span>Auto Narrate</span><strong id="ph-narrate-val">Off</strong></button>
     <button class="ph-set-opt" id="ph-roll-opt" type="button" hidden><span>Rolls</span><strong id="ph-roll-val">Players</strong></button>
   </div>
 </div>
@@ -5194,8 +5198,18 @@ function getOrCreateBlock() {
 }
 
 function typeNextChar() {
+  // A hidden tab (background tab, or a window covered by another app on macOS)
+  // runs timers at most once a second, so typing a block took many minutes and
+  // its TTS bar / Auto Narrate came that late. Nobody is watching: drain it now.
+  if (document.hidden && charQueue.length) instantFlush();
   if (charQueue.length === 0) {
     isTyping = false;
+    // Slow phone typing can outlast the idle timer set when the last chunk
+    // arrived; re-arm it so the finished block still gets its badge and TTS bar.
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      if (!isTyping && charQueue.length === 0) flushNewBlock();
+    }, IDLE_GAP);
     return;
   }
 
@@ -5235,7 +5249,9 @@ function typeNextChar() {
 
 function startTyping() {
   if (isTyping) return;
-  if (charDelay === 0) { instantFlush(); return; }
+  // Instant: instantFlush() cancels the idle timer, so arm it again via the
+  // empty-queue branch of typeNextChar(), or the block is never finalised.
+  if (charDelay === 0) { instantFlush(); typeNextChar(); return; }
   isTyping = true;
   typeNextChar();
 }
@@ -5374,8 +5390,11 @@ if (document.readyState === 'loading') {
 
 function flushNewBlock() {
   // Finalise the current block and start a fresh one next time
-  if (currentCursor && currentCursor.parentNode) {
-    currentCursor.parentNode.removeChild(currentCursor);
+  // The typewriter's cursor is the block's last <p> (marked .typing-cursor),
+  // not a separate element: unmark it, never remove it, or the paragraph goes.
+  if (currentCursor) {
+    if (currentCursor.tagName === 'P') currentCursor.classList.remove('typing-cursor');
+    else if (currentCursor.parentNode) currentCursor.parentNode.removeChild(currentCursor);
     currentCursor = null;
   }
   // Add a soft divider if there was content
@@ -5434,6 +5453,12 @@ function _flushForBlock() {
   if (currentCursor) {
     currentCursor.classList.remove('typing-cursor');
     currentCursor = null;
+  }
+  // The narration block above is done: give it its badge and TTS bar now
+  // (flushNewBlock() would have, but its idle timer is cancelled below).
+  if (currentEl && (currentEl.textContent || '').trim()) {
+    _addBlockBadge(currentEl);
+    _addTtsBar(currentEl);
   }
   currentEl = null;
   clearTimeout(idleTimer);
@@ -7105,15 +7130,28 @@ const _speedSteps = [
 ];
 let _speedIdx = 0;
 const _speedLabel = document.getElementById('speed-label');
-document.getElementById('speed-row').addEventListener('click', () => {
-  _speedIdx = (_speedIdx + 1) % _speedSteps.length;
+// Per-browser via localStorage["dnd-type-speed"] (the step's label). Restored
+// here, at script load, before the SSE replay or any live text starts typing.
+// The phone view (input-only) still overrides charDelay later with its own 72 ms.
+function _applySpeedStep() {
   const step = _speedSteps[_speedIdx];
   charDelay = step.ms;
   _speedLabel.textContent = step.label;
+}
+try {
+  const saved = localStorage.getItem('dnd-type-speed');
+  const i = _speedSteps.findIndex(s => s.label === saved);
+  if (i >= 0) { _speedIdx = i; _applySpeedStep(); }
+} catch (_) {}
+document.getElementById('speed-row').addEventListener('click', () => {
+  _speedIdx = (_speedIdx + 1) % _speedSteps.length;
+  _applySpeedStep();
+  try { localStorage.setItem('dnd-type-speed', _speedSteps[_speedIdx].label); } catch (_) {}
 });
 
 // ═══════════════════════════════════════════════════════════════════
-// TTS — per-block narrator audio playback (Gemini Flash TTS)
+// TTS — per-block narrator audio playback (local Kokoro server, or Gemini
+// Flash TTS when the display runs with DND_TTS_BACKEND=gemini)
 // Only .dm-block and .npc-block get a TTS bar. Player/dice/tutor blocks
 // are excluded by omission in their renderers.
 //
@@ -7125,8 +7163,20 @@ document.getElementById('speed-row').addEventListener('click', () => {
 // can toggle it on without affecting player phones.
 // ═══════════════════════════════════════════════════════════════════
 
-const _TTS_VOICES_MALE   = ['Charon', 'Enceladus', 'Fenrir', 'Umbriel'];
-const _TTS_VOICES_FEMALE = ['Aoede', 'Gacrux', 'Kore', 'Vindemiatrix', 'Zephyr'];
+// Voice lists come from the server (tts.py, per backend) via <meta name="tts-voices">.
+const _ttsBackendMeta = document.querySelector('meta[name="tts-backend"]');
+const _TTS_BACKEND = (_ttsBackendMeta && _ttsBackendMeta.getAttribute('content')) || 'gemini';
+// Kokoro runs on this machine: tap-only, no browser-voice fallback, no auto-narrate.
+const _TTS_KOKORO = _TTS_BACKEND === 'kokoro';
+let _ttsVoiceLists = {};
+try {
+  const m = document.querySelector('meta[name="tts-voices"]');
+  _ttsVoiceLists = JSON.parse((m && m.getAttribute('content')) || '{}') || {};
+} catch (_) { _ttsVoiceLists = {}; }
+const _TTS_VOICES_MALE   = (_ttsVoiceLists.male && _ttsVoiceLists.male.length) ? _ttsVoiceLists.male
+  : ['Charon', 'Enceladus', 'Fenrir', 'Umbriel'];
+const _TTS_VOICES_FEMALE = (_ttsVoiceLists.female && _ttsVoiceLists.female.length) ? _ttsVoiceLists.female
+  : ['Aoede', 'Gacrux', 'Kore', 'Vindemiatrix', 'Zephyr'];
 
 const _ttsAvailableMeta = document.querySelector('meta[name="tts-available"]');
 const _TTS_AVAILABLE = _ttsAvailableMeta && _ttsAvailableMeta.getAttribute('content') === '1';
@@ -7134,14 +7184,20 @@ const _TTS_AVAILABLE = _ttsAvailableMeta && _ttsAvailableMeta.getAttribute('cont
 const _narratorVoiceMeta = document.querySelector('meta[name="narrator-voice"]');
 let _ttsVoice = (_narratorVoiceMeta && _narratorVoiceMeta.getAttribute('content'))
   || localStorage.getItem('dnd_tts_voice')
-  || 'Enceladus';
+  || _TTS_VOICES_FEMALE[0];
+// A voice saved under the other backend (e.g. a Gemini name) isn't valid here.
+if (!_TTS_VOICES_MALE.includes(_ttsVoice) && !_TTS_VOICES_FEMALE.includes(_ttsVoice)) {
+  _ttsVoice = _TTS_VOICES_FEMALE[0];
+}
 
-let _ttsAutoNarrate = localStorage.getItem('dnd_tts_auto') === '1';
+let _ttsAutoNarrate = false;   // off by default; per-browser localStorage["dnd_tts_auto"]
+try { _ttsAutoNarrate = localStorage.getItem('dnd_tts_auto') === '1'; } catch (_) {}
 // >0 while history (SSE replay_batch / replay) is being rendered: those blocks
 // get a speaker button but must NOT auto-narrate, or a page reload fires /tts
 // for the whole transcript at once (burns Gemini quota, trips rate limits).
 let _ttsSuppressAuto = 0;
 let _ttsFailNoteAt = 0;
+let _ttsLastFailAt = 0;     // when a /tts request last failed (auto-narrate reads it)
 
 // Tell the user once in a while why the voice sounds robotic instead of
 // falling back silently. reason: 'quota' | 'rate' | 'upstream' | 'network'.
@@ -7313,13 +7369,16 @@ function _ttsExtractText(blockEl) {
   return (clone.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 2000);
 }
 
-async function _ttsPlayBlock(btn, blockEl) {
-  if (btn.classList.contains('tts-playing')) { _ttsStopActive(); return; }
+// Resolves true once audio has started, false when nothing plays (stopped,
+// empty, superseded or failed). opts.quiet: no toast (auto-narrate repeats).
+async function _ttsPlayBlock(btn, blockEl, opts) {
+  const quiet = !!(opts && opts.quiet);
+  if (btn.classList.contains('tts-playing')) { _ttsStopActive(); return false; }
   _ttsStopActive();
   const text = _ttsExtractText(blockEl);
-  if (!text) return;
+  if (!text) return false;
 
-  if (!_ttsServerOk && _TTS_HAS_BROWSER) { _ttsBrowserSpeak(btn, text); return; }
+  if (!_ttsServerOk && _TTS_HAS_BROWSER && !_TTS_KOKORO) { _ttsBrowserSpeak(btn, text); return true; }
 
   const ctx = _getTtsCtx();
   const resumeP = ctx.state !== 'running' ? ctx.resume() : Promise.resolve();
@@ -7348,6 +7407,8 @@ async function _ttsPlayBlock(btn, blockEl) {
 
     await resumeP;
     if (ctx.state === 'suspended') await ctx.resume();
+    // Another block was tapped (or Stop) while this one loaded: don't overlap.
+    if (_ttsActivePlayBtn !== btn) return false;
 
     const int16 = new Int16Array(pcm);
     const audioBuffer = ctx.createBuffer(1, int16.length, 24000);
@@ -7376,19 +7437,32 @@ async function _ttsPlayBlock(btn, blockEl) {
       }
     };
     source.start(0);
+    return true;
   } catch (err) {
-    if (_ttsActivePlayBtn === btn && _TTS_HAS_BROWSER) {
+    if (_ttsActivePlayBtn === btn && _TTS_HAS_BROWSER && !_TTS_KOKORO) {
       // 503 means no key is configured, so stop asking the server at all.
       // Anything else (429, 502, a dropped connection) is transient: fall
       // back for this block and try the server again on the next one.
       if (err.message === 'TTS 503') _ttsServerOk = false;
       _ttsNoteFallback(btn, err.ttsReason || 'network', err.retryAfter);
       _ttsBrowserSpeak(btn, text);
-      return;
+      return true;
     }
     if (_ttsActivePlayBtn === btn) {
-      const label = (err.message || 'ERR').slice(0, 12);
+      _ttsLastFailAt = Date.now();
+      // Kokoro: show the server's reason ("kokoro down") on the button.
+      const label = (_TTS_KOKORO && err.ttsReason ? err.ttsReason : (err.message || 'ERR')).slice(0, 12);
       btn.textContent = label;
+      if (_TTS_KOKORO) {
+        btn.title = err.ttsReason === 'kokoro down'
+          ? 'Kokoro TTS server is not running on the display machine'
+          : 'Kokoro TTS failed (' + label + ')';
+        const now = Date.now();
+        if (!quiet && now - _ttsFailNoteAt > 20000 && typeof _showToast === 'function') {
+          _ttsFailNoteAt = now;
+          _showToast(btn.title, 5000);
+        }
+      }
       btn.classList.remove('tts-loading', 'tts-playing');
       setTimeout(() => {
         if (!btn.classList.contains('tts-playing') && !btn.classList.contains('tts-loading')) {
@@ -7399,6 +7473,7 @@ async function _ttsPlayBlock(btn, blockEl) {
       _ttsActivePlayBtn = null;
     }
     _ttsActiveSource = null;
+    return false;
   }
 }
 
@@ -7441,8 +7516,8 @@ function _ttsBuildVoiceMenu() {
       menu.appendChild(opt);
     });
   }
-  _addGroup('Male',   _TTS_VOICES_MALE);
   _addGroup('Female', _TTS_VOICES_FEMALE);
+  _addGroup('Male',   _TTS_VOICES_MALE);
   return menu;
 }
 
@@ -7479,39 +7554,135 @@ function _addTtsBar(blockEl) {
   blockEl.appendChild(bar);
 
   if (_ttsAutoNarrate && !_ttsSuppressAuto) {
-    // Live blocks only (history replay sets _ttsSuppressAuto).
-    // Defer one tick so the bar is in the DOM before triggering the click path
-    setTimeout(() => _ttsPlayBlock(playBtn, blockEl), 0);
+    // Live blocks only (history replay sets _ttsSuppressAuto). A live DM block
+    // reaches here from flushNewBlock(), i.e. after it has finished typing.
+    _ttsAutoEnqueue(playBtn, blockEl);
   }
+}
+
+// ── Auto-narrate queue ───────────────────────────────────────────────
+// Live narration blocks (.dm-block / .npc-block: the only ones with a TTS bar)
+// play one after another through the same path and cache as the ▶ button.
+// A manual tap still takes over; the queue waits until the audio is idle.
+const _ttsAutoQueue = [];
+let _ttsAutoBusy = false;
+let _ttsAutoFailed = false;      // last auto attempt failed: stay quiet until one works
+let _ttsAutoUnlockNoted = false;
+
+function _ttsAutoEnqueue(btn, blockEl) {
+  _ttsAutoQueue.push({ btn, blockEl });
+  setTimeout(_ttsAutoPump, 0);   // let the bar land in the DOM first
+}
+
+function _ttsIdle() {
+  return !_ttsActivePlayBtn && !_ttsActiveSource
+    && !(_TTS_HAS_BROWSER && (speechSynthesis.speaking || speechSynthesis.pending));
+}
+
+// Mobile browsers keep the AudioContext suspended until a user gesture.
+// Call from inside a tap/click/key handler.
+function _ttsUnlockAudio() {
+  try {
+    const ctx = _getTtsCtx();
+    if (ctx.state !== 'running') {
+      ctx.resume().then(() => { if (_ttsAutoQueue.length) _ttsAutoPump(); }).catch(() => {});
+      // iOS only counts audio started in the gesture: a 1-sample silent buffer.
+      const b = ctx.createBuffer(1, 1, 22050);
+      const s = ctx.createBufferSource();
+      s.buffer = b; s.connect(ctx.destination); s.start(0);
+    }
+  } catch (_) {}
+}
+
+async function _ttsAutoPump() {
+  if (_ttsAutoBusy) return;
+  _ttsAutoBusy = true;
+  try {
+    while (_ttsAutoNarrate && _ttsAutoQueue.length) {
+      while (!_ttsIdle()) await new Promise(r => setTimeout(r, 250));
+      if (!_ttsAutoNarrate || !_ttsAutoQueue.length) break;
+      const ctx = _getTtsCtx();
+      if (ctx.state !== 'running') {
+        try { await Promise.race([ctx.resume(), new Promise(r => setTimeout(r, 400))]); } catch (_) {}
+      }
+      if (ctx.state !== 'running') {
+        // No gesture yet on this page load: keep the queue, play on the next tap.
+        if (!_ttsAutoUnlockNoted && typeof _showToast === 'function') {
+          _ttsAutoUnlockNoted = true;
+          _showToast('Auto narrate: tap the page once to enable audio', 5000);
+        }
+        break;
+      }
+      const { btn, blockEl } = _ttsAutoQueue.shift();
+      if (!blockEl.isConnected || !btn.isConnected) continue;   // feed was rebuilt
+      const t0 = Date.now();
+      const ok = await _ttsPlayBlock(btn, blockEl, { quiet: _ttsAutoFailed });
+      if (ok) { _ttsAutoFailed = false; continue; }
+      if (_ttsLastFailAt < t0) continue;            // stopped or superseded by a tap
+      // Failed (e.g. Kokoro down): the error was shown once; drop the backlog
+      // and stay quiet on later blocks until one plays again.
+      _ttsAutoFailed = true;
+      _ttsAutoQueue.length = 0;
+    }
+  } finally {
+    _ttsAutoBusy = false;
+  }
+}
+
+// Any later tap re-unlocks audio (iOS suspends it when the tab is backgrounded).
+// mousedown/click too: Firefox counts those as the user activation that lets
+// a suspended AudioContext resume; pointerdown alone is not enough everywhere.
+['pointerdown', 'mousedown', 'click', 'touchend', 'keydown'].forEach(ev => {
+  document.addEventListener(ev, () => { if (_ttsAutoNarrate) _ttsUnlockAudio(); },
+    { passive: true, capture: true });
+});
+
+// paintOnly: page load, just show the stored state (no gesture to unlock with).
+function _ttsSetAutoNarrate(on, paintOnly) {
+  _ttsAutoNarrate = !!on;
+  if (!paintOnly) {
+    try { localStorage.setItem('dnd_tts_auto', _ttsAutoNarrate ? '1' : '0'); } catch (_) {}
+    if (_ttsAutoNarrate) {
+      // This runs inside the toggle's tap: unlock audio now so later blocks
+      // can play without a per-block gesture (iOS Safari, Android Chrome).
+      _ttsAutoFailed = false;
+      _ttsAutoUnlockNoted = false;
+      _ttsUnlockAudio();
+    } else {
+      _ttsAutoQueue.length = 0;
+    }
+  }
+  const narrateLabel = document.getElementById('narrate-label');
+  if (narrateLabel) {
+    narrateLabel.textContent = _ttsAutoNarrate ? 'On' : 'Off';
+    narrateLabel.classList.toggle('on', _ttsAutoNarrate);
+  }
+  const phVal = document.getElementById('ph-narrate-val');
+  if (phVal) phVal.textContent = _ttsAutoNarrate ? 'On' : 'Off';
 }
 
 document.addEventListener('click', () => {
   document.querySelectorAll('.tts-voice-menu').forEach(m => { m.hidden = true; });
 }, { passive: true });
 
-// Auto-narrate row — only shown if the server reports TTS available.
+// Auto-narrate toggle — only shown if the server reports TTS available.
+// Settings column (#narrate-row) on the TV/desktop view; the phone view hides
+// that column, so it gets the same switch in its ⚙ popover (#ph-narrate-opt).
 if (_TTS_AVAILABLE) {
   const narrateRow = document.getElementById('narrate-row');
-  const narrateLabel = document.getElementById('narrate-label');
-  if (narrateRow && narrateLabel) {
+  if (narrateRow) {
     narrateRow.hidden = false;
-    const refresh = () => {
-      narrateLabel.textContent = _ttsAutoNarrate ? 'On' : 'Off';
-      narrateLabel.classList.toggle('on', _ttsAutoNarrate);
-    };
-    refresh();
-    narrateRow.addEventListener('click', () => {
-      _ttsAutoNarrate = !_ttsAutoNarrate;
-      localStorage.setItem('dnd_tts_auto', _ttsAutoNarrate ? '1' : '0');
-      refresh();
-      if (_ttsAutoNarrate) {
-        // Prime the AudioContext from this click so auto-narrate works on the next
-        // block without needing a per-block gesture (iOS Safari).
-        const ctx = _getTtsCtx();
-        if (ctx.state !== 'running') ctx.resume().catch(() => {});
-      }
+    narrateRow.addEventListener('click', () => _ttsSetAutoNarrate(!_ttsAutoNarrate));
+  }
+  const phNarrate = document.getElementById('ph-narrate-opt');
+  if (phNarrate) {
+    phNarrate.hidden = false;
+    phNarrate.addEventListener('click', e => {
+      e.stopPropagation();   // keep the popover open
+      _ttsSetAutoNarrate(!_ttsAutoNarrate);
     });
   }
+  _ttsSetAutoNarrate(_ttsAutoNarrate, true);   // paint the labels; unlock waits for a tap
 }
 
 // ═══════════════════════════════════════════════════════════════════

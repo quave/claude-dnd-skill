@@ -76,7 +76,7 @@ try:
 except Exception:
     _audio = None   # type: ignore
 
-# TTS module — degrades silently if Gemini API key not configured
+# TTS module (local Kokoro server by default, Gemini via DND_TTS_BACKEND=gemini)
 try:
     import tts as _tts
 except Exception:
@@ -1294,6 +1294,11 @@ def index():
         lan_token=_lan_token or "",
         narrator_voice=_read_narrator_voice(),
         tts_available=(_tts is not None),
+        tts_backend=(getattr(_tts, "BACKEND", "gemini") if _tts else ""),
+        tts_voices=json.dumps({
+            "female": list(getattr(_tts, "VOICES_FEMALE", [])),
+            "male": list(getattr(_tts, "VOICES_MALE", [])),
+        } if _tts else {}),
     )
 
 
@@ -1982,11 +1987,12 @@ def roll_pref():
     return {"ok": True, "character": char, "mode": mode}, 200
 
 
-# ─── Narrator voice (Gemini Flash TTS) ────────────────────────────────────────
+# ─── Narrator voice (Kokoro / Gemini TTS) ──────────────────────────────────────
 # Voice selection persists per-campaign in state.md → ## Session Flags →
-# `tts_voice: <name>`. Read at /index render, written by POST /voice.
+# `tts_voice: <name>` (an optional "- " bullet is kept). Read at /index
+# render, written by POST /voice. Kokoro names have underscores (af_kore).
 
-_VOICE_PAT = re.compile(r"^\s*tts_voice:\s*([A-Za-z]+)\s*$", re.MULTILINE)
+_VOICE_PAT = re.compile(r"^(\s*(?:[-*]\s+)?)tts_voice:\s*([A-Za-z_]+)\s*$", re.MULTILINE)
 
 
 def _active_campaign_name() -> Optional[str]:
@@ -2013,8 +2019,19 @@ def _read_narrator_voice() -> str:
     m = _VOICE_PAT.search(text)
     if not m:
         return _tts.DEFAULT_VOICE
-    v = m.group(1).strip()
+    v = m.group(2).strip()
     return v if v in _tts.VALID_VOICES else _tts.DEFAULT_VOICE
+
+
+def _pronunciation_file():
+    """The active campaign's world.md (its ## Pronunciation table feeds Kokoro)."""
+    name = _active_campaign_name()
+    if not name:
+        return None
+    try:
+        return _find_campaign(name) / "world.md"
+    except (OSError, ValueError):
+        return None
 
 
 def _write_narrator_voice(voice: str) -> bool:
@@ -2035,7 +2052,7 @@ def _write_narrator_voice(voice: str) -> bool:
 
     new_line = f"tts_voice: {voice}"
     if _VOICE_PAT.search(text):
-        text = _VOICE_PAT.sub(new_line, text, count=1)
+        text = _VOICE_PAT.sub(lambda m: m.group(1) + new_line, text, count=1)
     else:
         # Append under ## Session Flags. If the section is missing, append at EOF.
         if "## Session Flags" in text:
@@ -2064,9 +2081,10 @@ def tts_synthesize():
 
     Body: {"text": str, "voice": str (optional)}
     Response: raw L16 PCM bytes, Content-Type: audio/L16;codec=pcm;rate=24000
-    Failures: 503 (no key / module unavailable), 400 (bad input),
+    Failures: 503 (no key / module unavailable; X-TTS-Reason: kokoro down when
+    the local Kokoro server is not running), 400 (bad input),
     429 (X-TTS-Reason: rate | quota), 502 (upstream). Audio is cached on disk
-    (tts.py), so replays/reloads do not spend Gemini quota.
+    (tts.py), so replays/reloads are instant and spend no Gemini quota.
     """
     if _tts is None:
         return "TTS module unavailable", 503
@@ -2086,11 +2104,15 @@ def tts_synthesize():
     if _tts.key_source() == "unset":
         return "TTS not configured (see docs/SKILL-tts.md)", 503
     try:
-        pcm, model, cached = _tts.synthesize_info(text, voice)
+        pcm, model, cached = _tts.synthesize_info(
+            text, voice, pron_file=_pronunciation_file())
     except _tts.TtsError as e:
         kind = getattr(e, "kind", "error")
         print(f"[tts] FAIL voice={voice} chars={len(text)} kind={kind}: {e}",
               file=sys.stderr, flush=True)
+        if kind == "down":
+            return Response("Kokoro TTS server is not running", status=503,
+                            headers={"X-TTS-Reason": "kokoro down"})
         if kind == "quota":
             return Response(
                 "TTS quota exhausted for all models", status=429,
