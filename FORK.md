@@ -2,7 +2,7 @@
 
 A local fork of [neuralinitiative/claude-dnd-skill](https://github.com/neuralinitiative/claude-dnd-skill) (AGPL-3.0-or-later) for one table: **The Pale Tithe** (`~/proj/notes/Projects/Personal/roleplay/`). It replaces the old patch layers that were applied to the plugin cache at every session start.
 
-- **Remote:** `upstream` = neuralinitiative/claude-dnd-skill. Nothing is published, and there is no `origin` yet. A personal github.com fork can be added later (`gh auth login -h github.com`, then `gh repo fork --remote`).
+- **Remotes:** `origin` = [quave/claude-dnd-skill](https://github.com/quave/claude-dnd-skill) (the GitHub fork; added 2026-12-10; its `main` equals upstream `main`, and `pale-tithe` is not pushed yet). `upstream` = neuralinitiative/claude-dnd-skill (merge from its release tags).
 - **Branch:** `pale-tithe`. `main` is untouched upstream.
 - **Specs for planned work:** [docs/pale-tithe/](docs/pale-tithe/) (terminal skin: `terminal-skin.md`).
 
