@@ -82,7 +82,9 @@ if content:
     try:
         scheme_file = os.path.join(DISPLAY_DIR, ".scheme")
         scheme = open(scheme_file, encoding="utf-8").read().strip() if os.path.exists(scheme_file) else "http"
-        token = open(os.path.join(RT, ".token"), encoding="utf-8").read().strip()
+        # No .token file in localhost mode: the server then requires no token.
+        token_file = os.path.join(RT, ".token")
+        token = open(token_file, encoding="utf-8").read().strip() if os.path.exists(token_file) else ""
         ctx = None
         if scheme == "https":
             ctx = ssl.create_default_context()
