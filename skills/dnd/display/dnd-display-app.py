@@ -77,7 +77,8 @@ try:
 except Exception:
     _audio = None   # type: ignore
 
-# TTS module (local Kokoro server by default, Gemini via DND_TTS_BACKEND=gemini)
+# TTS module (local Kokoro server by default; AssemblyAI via DND_TTS_BACKEND=assemblyai,
+# Gemini via DND_TTS_BACKEND=gemini)
 try:
     import tts as _tts
 except Exception:
@@ -1406,7 +1407,7 @@ def health():
         log_count = len(_text_log)
     with _clients_lock:
         client_count = len(_clients)
-    return {
+    info = {
         "alive": True,
         "tail_buffer": tail_count,
         "tail_file_size": tail_size,
@@ -1414,7 +1415,10 @@ def health():
         "text_log": log_count,
         "campaign": camp,
         "clients": client_count,
-    }, 200
+    }
+    if _tts is not None and getattr(_tts, "BACKEND", "") == "assemblyai":
+        info["tts"] = _tts.status()   # key source + today's characters; never the key
+    return info, 200
 
 
 @app.route("/chunk", methods=["POST"])
@@ -2000,9 +2004,10 @@ def roll_pref():
 # ─── Narrator voice (Kokoro / Gemini TTS) ──────────────────────────────────────
 # Voice selection persists per-campaign in state.md → ## Session Flags →
 # `tts_voice: <name>` (an optional "- " bullet is kept). Read at /index
-# render, written by POST /voice. Kokoro names have underscores (af_kore).
+# render, written by POST /voice. Kokoro names have underscores (af_kore),
+# AssemblyAI's a hyphen (aai-charlotte).
 
-_VOICE_PAT = re.compile(r"^(\s*(?:[-*]\s+)?)tts_voice:\s*([A-Za-z_]+)\s*$", re.MULTILINE)
+_VOICE_PAT = re.compile(r"^(\s*(?:[-*]\s+)?)tts_voice:\s*([A-Za-z0-9_-]+)\s*$", re.MULTILINE)
 
 
 def _active_campaign_name() -> Optional[str]:
@@ -2034,7 +2039,7 @@ def _read_narrator_voice() -> str:
 
 
 def _pronunciation_file():
-    """The active campaign's world.md (its ## Pronunciation table feeds Kokoro)."""
+    """The active campaign's world.md (its ## Pronunciation table feeds Kokoro and AssemblyAI)."""
     name = _active_campaign_name()
     if not name:
         return None
@@ -2095,6 +2100,9 @@ def tts_synthesize():
     the local Kokoro server is not running), 400 (bad input),
     429 (X-TTS-Reason: rate | quota), 502 (upstream). Audio is cached on disk
     (tts.py), so replays/reloads are instant and spend no Gemini quota.
+    AssemblyAI answers with its own short X-TTS-Reason (tts.py TtsError.reason):
+    503 "assemblyai key missing" / "key rejected" / "unreachable", 429 "quota" /
+    "rate limit" / "daily cap reached (N of M characters)", 502 "error <code>".
     """
     if _tts is None:
         return "TTS module unavailable", 503
@@ -2111,7 +2119,12 @@ def tts_synthesize():
         text = text[: _tts.MAX_TEXT_CHARS]
     if voice not in _tts.VALID_VOICES:
         voice = _tts.DEFAULT_VOICE
-    if _tts.key_source() == "unset":
+    if _tts.key_missing():
+        if _tts.BACKEND == "assemblyai":
+            return Response(
+                f"AssemblyAI key missing: save it in {_tts.ASSEMBLYAI_KEY_FILE} "
+                f"(or set ASSEMBLYAI_API_KEY and restart the display)",
+                status=503, headers={"X-TTS-Reason": "assemblyai key missing"})
         return "TTS not configured (see docs/SKILL-tts.md)", 503
     try:
         pcm, model, cached = _tts.synthesize_info(
@@ -2120,6 +2133,11 @@ def tts_synthesize():
         kind = getattr(e, "kind", "error")
         print(f"[tts] FAIL voice={voice} chars={len(text)} kind={kind}: {e}",
               file=sys.stderr, flush=True)
+        if getattr(e, "reason", ""):   # AssemblyAI: tts.py chose the short reason and status
+            hdrs = {"X-TTS-Reason": e.reason}
+            if e.retry_after:
+                hdrs["Retry-After"] = str(e.retry_after)
+            return Response(str(e), status=e.status, headers=hdrs)
         if kind == "down":
             return Response("Kokoro TTS server is not running", status=503,
                             headers={"X-TTS-Reason": "kokoro down"})
@@ -2130,8 +2148,11 @@ def tts_synthesize():
                          "Retry-After": str(getattr(e, "retry_after", 0) or 60)})
         return Response(f"TTS upstream: {e}", status=502,
                         headers={"X-TTS-Reason": "upstream"})
+    spend = ""
+    if _tts.BACKEND == "assemblyai":   # billed per character: show the day's running total
+        spend = f" today={_tts.usage_today()}/{_tts.daily_cap() or 'unlimited'}"
     print(f"[tts] ok voice={voice} model={model} cache={'hit' if cached else 'miss'} "
-          f"chars={len(text)} bytes={len(pcm)}", file=sys.stderr, flush=True)
+          f"chars={len(text)} bytes={len(pcm)}{spend}", file=sys.stderr, flush=True)
     return Response(
         pcm,
         mimetype="audio/L16;codec=pcm;rate=24000",

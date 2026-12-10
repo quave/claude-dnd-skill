@@ -7163,8 +7163,9 @@ document.getElementById('speed-row').addEventListener('click', () => {
 });
 
 // ═══════════════════════════════════════════════════════════════════
-// TTS — per-block narrator audio playback (local Kokoro server, or Gemini
-// Flash TTS when the display runs with DND_TTS_BACKEND=gemini)
+// TTS — per-block narrator audio playback (local Kokoro server; AssemblyAI
+// when the display runs with DND_TTS_BACKEND=assemblyai, Gemini Flash TTS
+// with DND_TTS_BACKEND=gemini)
 // Only .dm-block and .npc-block get a TTS bar. Player/dice/tutor blocks
 // are excluded by omission in their renderers.
 //
@@ -7181,6 +7182,9 @@ const _ttsBackendMeta = document.querySelector('meta[name="tts-backend"]');
 const _TTS_BACKEND = (_ttsBackendMeta && _ttsBackendMeta.getAttribute('content')) || 'gemini';
 // Kokoro runs on this machine: tap-only, no browser-voice fallback, no auto-narrate.
 const _TTS_KOKORO = _TTS_BACKEND === 'kokoro';
+const _TTS_ASSEMBLYAI = _TTS_BACKEND === 'assemblyai';
+// The chosen backend never falls back to the browser voice: a failure shows why.
+const _TTS_NO_FALLBACK = _TTS_KOKORO || _TTS_ASSEMBLYAI;
 let _ttsVoiceLists = {};
 try {
   const m = document.querySelector('meta[name="tts-voices"]');
@@ -7412,6 +7416,16 @@ function _ttsExtractText(blockEl) {
   return (clone.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 2000);
 }
 
+// Button text after a failed /tts (12 characters at most). Kokoro shows its
+// X-TTS-Reason as is; AssemblyAI's reasons start with "assemblyai ", dropped here.
+function _ttsFailLabel(err) {
+  const r = err.ttsReason || '';
+  if (_TTS_ASSEMBLYAI && r) {
+    return (/daily cap/.test(r) ? 'daily cap' : r.replace(/^assemblyai /, '')).slice(0, 12);
+  }
+  return (_TTS_KOKORO && r ? r : (err.message || 'ERR')).slice(0, 12);
+}
+
 // Resolves true once audio has started, false when nothing plays (stopped,
 // empty, superseded or failed). opts.quiet: no toast (auto-narrate repeats).
 async function _ttsPlayBlock(btn, blockEl, opts) {
@@ -7421,7 +7435,7 @@ async function _ttsPlayBlock(btn, blockEl, opts) {
   const text = _ttsExtractText(blockEl);
   if (!text) return false;
 
-  if (!_ttsServerOk && _TTS_HAS_BROWSER && !_TTS_KOKORO) { _ttsBrowserSpeak(btn, text); return true; }
+  if (!_ttsServerOk && _TTS_HAS_BROWSER && !_TTS_NO_FALLBACK) { _ttsBrowserSpeak(btn, text); return true; }
 
   const ctx = _getTtsCtx();
   const resumeP = ctx.state !== 'running' ? ctx.resume() : Promise.resolve();
@@ -7442,6 +7456,8 @@ async function _ttsPlayBlock(btn, blockEl, opts) {
       err.ttsReason = resp.headers.get('X-TTS-Reason')
         || (resp.status === 429 ? 'rate' : resp.status === 503 ? 'not configured' : 'upstream');
       err.retryAfter = parseInt(resp.headers.get('Retry-After') || '0', 10) || 0;
+      // AssemblyAI: the body is a short sentence (never a key) for the tooltip.
+      if (_TTS_ASSEMBLYAI) { try { err.ttsDetail = (await resp.text()).slice(0, 200); } catch (_) {} }
       throw err;
     }
     btn.title = 'Natural voice: ' + _ttsVoice + (resp.headers.get('X-TTS-Cache') === 'hit' ? ' (cached)' : '');
@@ -7482,7 +7498,7 @@ async function _ttsPlayBlock(btn, blockEl, opts) {
     source.start(0);
     return true;
   } catch (err) {
-    if (_ttsActivePlayBtn === btn && _TTS_HAS_BROWSER && !_TTS_KOKORO) {
+    if (_ttsActivePlayBtn === btn && _TTS_HAS_BROWSER && !_TTS_NO_FALLBACK) {
       // 503 means no key is configured, so stop asking the server at all.
       // Anything else (429, 502, a dropped connection) is transient: fall
       // back for this block and try the server again on the next one.
@@ -7493,13 +7509,15 @@ async function _ttsPlayBlock(btn, blockEl, opts) {
     }
     if (_ttsActivePlayBtn === btn) {
       _ttsLastFailAt = Date.now();
-      // Kokoro: show the server's reason ("kokoro down") on the button.
-      const label = (_TTS_KOKORO && err.ttsReason ? err.ttsReason : (err.message || 'ERR')).slice(0, 12);
+      // Kokoro / AssemblyAI: show the server's reason ("kokoro down", "key rejected") on the button.
+      const label = _ttsFailLabel(err);
       btn.textContent = label;
-      if (_TTS_KOKORO) {
-        btn.title = err.ttsReason === 'kokoro down'
-          ? 'Kokoro TTS server is not running on the display machine'
-          : 'Kokoro TTS failed (' + label + ')';
+      if (_TTS_NO_FALLBACK) {
+        btn.title = _TTS_ASSEMBLYAI
+          ? (err.ttsDetail || 'AssemblyAI TTS failed (' + label + ')')
+          : err.ttsReason === 'kokoro down'
+            ? 'Kokoro TTS server is not running on the display machine'
+            : 'Kokoro TTS failed (' + label + ')';
         const now = Date.now();
         if (!quiet && now - _ttsFailNoteAt > 20000 && typeof _showToast === 'function') {
           _ttsFailNoteAt = now;
