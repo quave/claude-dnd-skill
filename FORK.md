@@ -59,8 +59,9 @@ Run on 2026-12-10 after the merge, all OK:
 - `/player-input/dice` → queue
 - `/tts` through local Kokoro: a miss, then a hit
 
-## Cutover (pending: only between sessions)
-Not done yet: on 2026-12-10 a session was live (display restarted 12:26 from the cache, listener running).
+## Cutover (done 2026-12-10, 12:38)
+Steps 1–4 are done. The user chose to cut over during the end of session 25; the DM session paused for it. The live display (AssemblyAI backend) now runs from this clone. The old patched cache is backed up at `~/proj/claude-dnd-skill-cache-backup-2026-12-10/`; the old `cache/neural-initiative/dm/2.4.0/` folder is also still on disk. **Rollback:** reinstall `dm` from the GitHub marketplace, copy the backup over its cache folder, then point the paths back at it: `S` in AGENTS.md, `SKILL_DIR` in `tools/start_ui.sh` and `SKILL` in `tools/sync_phone.py`; also remove the early `exit` in `apply_display_patches.sh`. Then run `start_ui.sh`. Don't use `git checkout` there: those files also hold other agents' uncommitted work. Step 5 is still open.
+
 1. No listener or display running: check with `ps aux | grep -E 'autorun_wait|dnd-display-app'`.
 2. Reinstall the plugin from this clone. Its marketplace is also named `neural-initiative`, so remove the GitHub one first:
    `claude plugin uninstall dm@neural-initiative`, `claude plugin marketplace remove neural-initiative`, `claude plugin marketplace add ~/proj/claude-dnd-skill`, `claude plugin install dm@neural-initiative`, then restart Claude Code. The skill text then comes from this branch (v2.7.0 + layers).
