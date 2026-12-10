@@ -1,6 +1,6 @@
 # Terminal skin: spec
 
-Agreed with the player on 2026-12-10 (a grilling session). **Status: not started.** It is built on the `pale-tithe` branch after the cutover ([FORK.md](../../FORK.md#cutover-pending-only-between-sessions)).
+Agreed with the player on 2026-12-10 (a grilling session). **Status: built 2026-12-10** on the `pale-tithe` branch: `skills/dnd/display/static/terminal/terminal.css` and `terminal.js`, plus the hooks in `templates/index.html`. See "As built" at the end for where it differs from this spec. Screenshot: `terminal-skin-screenshot.jpg`.
 
 A third display style, **Terminal**, for the desktop (TV) view of the display app: three panels (a file tree, an open file and a log with a terminal prompt) in Tokyo Night colours with a neon glow. The phone is not part of this first step.
 
@@ -146,3 +146,20 @@ onscreen_dice = off
 - **Check it visually in Chrome:** 1920×1080 and 1280×800, dark and light; one shot each with `top`, a sheet, a map and events.
 - **Check the flows:** prompt → stage → queue line; DM echo → `❯` line and the spinner clears; `/roll` → queue; auto-open of a new map (copy a round file into the scratch `maps/`); Tab and Esc keys.
 - **Check nothing else changed:** vellum and editorial, and the phone view.
+
+## As built (2026-12-10)
+Checked in Chrome against a scratch copy of the campaign on port 5051:
+- **Views:** 1728 px wide (the ≥1500 px layout, `300px 796px 600px`) and a 1280 px iframe (20/40/40); dark and light; `top` in and out of combat; a sheet; `events.log` with an anchor jump; a map; settings.
+- **Prompt flow:** stage → `[Everybody]: …` in the queue, the spinner, then the DM echo clears it.
+- **Unchanged:** vellum on the desktop, and the phone view (falls back to vellum; Terminal is not in its picker).
+- **Tests:** the upstream suite passes (396 passed, 4 skipped).
+
+Differences from the spec above:
+- **Tables:** HTML tables with 1 px borders in the border colour, not box-drawing characters, so long cells wrap. They look the same at a glance.
+- **Contrast:** dim text in dark mode uses Tokyo Night `dark5` `#737aa2` (4.1:1), not `comment` `#565f89` (2.8:1). In light mode the Day accents are deepened (blue `#2959aa`, green `#485e30`, magenta `#7847bd`, orange `#965027`, red `#c64343`, teal `#387068`, comment `#5f6796`). Glow stays off in light mode.
+- **Narration badges:** upstream 2.5.0's icon badges are hidden in this skin.
+- **Tree:** on a browser's first visit, `characters/`, `maps/` and the newest module folder are open. The open/closed state is then remembered.
+- **Narrow screens:** below ~1500 px the `top` table is wider than the middle panel and scrolls sideways.
+- **Prompt player:** the prompt user and `/roll` use the first character with real HP, so a stub card never becomes the player.
+- **Extra keys:** Enter in a text pane returns to the prompt; command aliases `/r`, `/o`, `/ooc`, `/h`.
+- **Live display:** the running display picks up the new `index.html` only after a restart (`start_ui.sh`). Flask caches templates.

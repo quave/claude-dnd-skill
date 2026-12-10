@@ -30,7 +30,17 @@
   window._SKINS = [
     { id: 'vellum',    label: 'Vellum'    },
     { id: 'editorial', label: 'Editorial' },
+    // Fork (pale-tithe): three-panel terminal layout; desktop view only, and
+    // switching to or from it reloads the page (it moves DOM around).
+    { id: 'terminal',  label: 'Terminal', desktopOnly: true, reload: true },
   ];
+  // Phone view (?view=input, ?char=, ?character=): desktop-only skins fall back to vellum.
+  window._isPhoneView = function () {
+    try {
+      var q = new URLSearchParams(window.location.search);
+      return q.get('view') === 'input' || q.has('char') || q.has('character');
+    } catch (e) { return false; }
+  };
 
   (function () {
     try {
@@ -52,6 +62,7 @@
       for (var i = 0; i < window._SKINS.length; i++) {
         if (window._SKINS[i].id === skId) { sk = window._SKINS[i]; break; }
       }
+      if (sk && sk.desktopOnly && window._isPhoneView()) sk = null;
       if (sk) {
         var base = sk.base || sk.id;
         if (base !== 'vellum') document.documentElement.setAttribute('data-skin', base);
@@ -74,6 +85,9 @@
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600&family=IM+Fell+English:ital@0;1&display=swap" rel="stylesheet">
 <!-- Editorial skin fonts (Colossal redesign) — loaded always, used only under data-skin="editorial" -->
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400;1,6..72,500&display=swap" rel="stylesheet">
+<!-- Terminal skin (fork): Fira Code + its stylesheet; every rule is scoped to data-skin="terminal" -->
+<link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/terminal/terminal.css">
 <link rel="icon" type="image/x-icon"  href="/favicon.ico">
 <link rel="icon" type="image/png" sizes="32x32"  href="/icons/app_icon_32.png">
 <link rel="apple-touch-icon" sizes="180x180"      href="/icons/app_icon_180.png">
@@ -7824,9 +7838,11 @@ function _effectiveTheme(theme) {
     const _SKINS = window._SKINS;
     const root = document.documentElement;
 
+    const _phoneView = window._isPhoneView && window._isPhoneView();
     function _read() {
       let v = null; try { v = localStorage.getItem('dnd-skin'); } catch (_) {}
-      return _SKINS.some(s => s.id === v) ? v : 'vellum';
+      const s = _SKINS.find(x => x.id === v);
+      return s && !(s.desktopOnly && _phoneView) ? v : 'vellum';
     }
 
     function _apply(skin) {
@@ -7839,11 +7855,11 @@ function _effectiveTheme(theme) {
       try { localStorage.setItem('dnd-skin', s.id); } catch (_) {}
     }
 
-    function _populate(select, current) {
+    function _populate(select, current, phoneSelect) {
       if (!select) return;
       // Idempotent — overwrite contents from _SKINS so any future skin addition
       // shows up in both selects without DOM surgery elsewhere.
-      select.innerHTML = _SKINS.map(s =>
+      select.innerHTML = _SKINS.filter(s => !(phoneSelect && s.desktopOnly)).map(s =>
         `<option value="${s.id}"${s.id === current ? ' selected' : ''}>${s.label}</option>`
       ).join('');
       select.value = current;
@@ -7853,12 +7869,30 @@ function _effectiveTheme(theme) {
     const phone   = document.getElementById('ph-skin-select');
     let skin = _read();
     _populate(desktop, skin);
-    _populate(phone, skin);
-    _apply(skin);
+    _populate(phone, skin, true);
+    if (_phoneView) {
+      // On the phone a stored desktop-only skin is shown and applied as vellum,
+      // but the stored choice is kept for the desktop view of this browser.
+      let stored = null; try { stored = localStorage.getItem('dnd-skin'); } catch (_) {}
+      const st = _SKINS.find(x => x.id === stored);
+      if (st && st.desktopOnly) {
+        if (phone) phone.value = 'vellum';
+        root.removeAttribute('data-skin');
+        root.removeAttribute('data-variant');
+      } else {
+        _apply(skin);
+      }
+    } else {
+      _apply(skin);
+    }
 
     function _onChange(e) {
+      const prev = skin;
       skin = e.target.value;
       _apply(skin);
+      // A skin that restructures the page (terminal) needs a fresh load both ways.
+      const needsReload = id => !!(_SKINS.find(x => x.id === id) || {}).reload;
+      if (prev !== skin && (needsReload(prev) || needsReload(skin))) { location.reload(); return; }
       // Keep both surfaces in sync if the user has the desktop dev-tools open
       // while changing on phone, or vice versa.
       if (desktop && desktop !== e.target) desktop.value = skin;
@@ -8766,6 +8800,10 @@ function connect() {
       } else {
         handleIncomingText(payload.text);
       }
+    }
+    // Fork: let a skin react to every payload after the stock handling (terminal.js).
+    if (typeof window._termHook === 'function') {
+      try { window._termHook(payload); } catch (err) { console.error('[terminal]', err); }
     }
   };
 
@@ -10151,5 +10189,6 @@ function _initDicePad() {
   window._onDiceRequestCancelled = _onDiceRequestCancelled;
 }
 </script>
+<script src="/static/terminal/terminal.js"></script>
 </body>
 </html>
