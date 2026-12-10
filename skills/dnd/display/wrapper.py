@@ -176,7 +176,7 @@ def _sanitize(raw: str) -> str | None:
             return None
 
         action = _SHELL_CHARS.sub("", action)
-        action = _PRINTABLE.sub("", action)[:500].strip()
+        action = _PRINTABLE.sub("", action)[:5000].strip()
 
         if not action:
             return None

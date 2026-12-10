@@ -1788,6 +1788,77 @@
   #dm-help-btn.locked { color: rgba(180,90,60,0.85); border-color: rgba(180,90,60,0.5); }
   #dm-help-btn:disabled { pointer-events: none; }
 
+  /* ── Journal (player's notes file) ── */
+  #journal-btn {
+    position: fixed;
+    bottom: 22px; right: 148px;
+    z-index: 6;
+    font-family: 'Cinzel', serif;
+    font-size: 9px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: rgba(200,165,80,0.82);
+    background: rgba(20,14,6,0.55);
+    border: 1px solid rgba(180,140,60,0.5);
+    border-radius: 3px;
+    padding: 6px 12px;
+    cursor: pointer;
+    box-shadow: 0 0 6px rgba(180,140,60,0.15);
+    transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+  }
+  #journal-btn:hover, #journal-btn.active { color: rgba(220,185,100,1); border-color: rgba(210,170,80,0.85); background: rgba(30,20,8,0.75); }
+  body.input-only #journal-btn { display: none; }
+  #journal-panel {
+    position: fixed;
+    top: 0; right: 0; bottom: 0;
+    width: min(760px, 94vw);
+    z-index: 40;
+    display: flex; flex-direction: column;
+    background: rgba(14,10,5,0.97);
+    border-left: 1px solid rgba(180,140,60,0.45);
+    box-shadow: -12px 0 40px rgba(0,0,0,0.55);
+    color: #e6d6b0;
+    font-family: Georgia, 'Times New Roman', serif;
+  }
+  #journal-panel[hidden] { display: none; }
+  #journal-head {
+    display: flex; align-items: center; gap: 8px;
+    padding: 14px 18px;
+    border-bottom: 1px solid rgba(180,140,60,0.3);
+  }
+  #journal-title {
+    flex: 1;
+    font-family: 'Cinzel', serif; font-size: 13px; letter-spacing: 2px; text-transform: uppercase;
+    color: rgba(220,185,100,0.95);
+  }
+  #journal-head button {
+    background: none; border: 1px solid rgba(180,140,60,0.4); border-radius: 3px;
+    color: rgba(220,185,100,0.85); cursor: pointer; font-size: 14px; line-height: 1;
+    padding: 5px 9px;
+  }
+  #journal-head button:hover { color: #f4e2a8; border-color: rgba(210,170,80,0.85); }
+  #journal-status { padding: 0 18px; font-size: 13px; color: #b8a26a; font-style: italic; }
+  #journal-status:empty { display: none; }
+  #journal-body { flex: 1; overflow-y: auto; padding: 8px 22px 40px; font-size: 15px; line-height: 1.55; }
+  #journal-body h1 { font-family: 'Cinzel', serif; font-size: 21px; color: #f0d890; margin: 16px 0 6px; }
+  #journal-body h2 { font-family: 'Cinzel', serif; font-size: 16px; letter-spacing: 1px; color: #e2c47a; margin: 26px 0 8px;
+                     padding-bottom: 4px; border-bottom: 1px solid rgba(180,140,60,0.25); }
+  #journal-body h3 { font-size: 15px; color: #d9bd78; margin: 18px 0 6px; }
+  #journal-body p { margin: 8px 0; }
+  #journal-body strong { color: #f4e2a8; }
+  #journal-body em { color: #cdb57c; }
+  #journal-body hr { border: none; border-top: 1px solid rgba(180,140,60,0.25); margin: 18px 0; }
+  #journal-body ul, #journal-body ol { margin: 6px 0 10px; padding-left: 22px; }
+  #journal-body li { margin: 4px 0; }
+  #journal-body blockquote { margin: 10px 0; padding: 8px 14px; border-left: 3px solid rgba(180,140,60,0.55);
+                             background: rgba(255,240,200,0.04); font-style: italic; }
+  #journal-body table { width: 100%; border-collapse: collapse; margin: 8px 0 14px; font-size: 14px; }
+  #journal-body th, #journal-body td { text-align: left; vertical-align: top; padding: 6px 8px;
+                                       border-bottom: 1px solid rgba(180,140,60,0.18); }
+  #journal-body th { color: #e2c47a; font-weight: normal; font-family: 'Cinzel', serif; font-size: 12px; letter-spacing: 1px; }
+  #journal-body td:first-child { white-space: nowrap; }
+  @media (max-width: 640px) { #journal-body td:first-child { white-space: normal; } }
+
   /* ── Device approval cards ── */
   #device-approvals {
     position: fixed;
@@ -1968,7 +2039,6 @@
   }
 
   /* ── Input-only view (mobile players): http://...:5001/?view=input ── */
-  body.input-only #text-scroll,
   body.input-only #sidebar,
   body.input-only #sidebar-toggle,
   body.input-only #world-clock,
@@ -2060,24 +2130,100 @@
   /* Section visibility: only the section whose data-tab-section matches
      #input-body[data-active-tab] is shown. Every other tagged section is
      hidden. Untagged children stay visible (none currently). */
-  body.input-only #input-body[data-active-tab="move"]      [data-tab-section="roll"],
-  body.input-only #input-body[data-active-tab="move"]      [data-tab-section="character"],
-  body.input-only #input-body[data-active-tab="roll"]      [data-tab-section="move"],
-  body.input-only #input-body[data-active-tab="roll"]      [data-tab-section="character"],
-  body.input-only #input-body[data-active-tab="character"] [data-tab-section="move"],
-  body.input-only #input-body[data-active-tab="character"] [data-tab-section="roll"] {
+  body.input-only #input-body[data-active-tab="move"]      [data-tab-section]:not([data-tab-section="move"]),
+  body.input-only #input-body[data-active-tab="roll"]      [data-tab-section]:not([data-tab-section="roll"]),
+  body.input-only #input-body[data-active-tab="character"] [data-tab-section]:not([data-tab-section="character"]),
+  body.input-only #input-body[data-active-tab="notes"]     [data-tab-section]:not([data-tab-section="notes"]) {
     display: none !important;
   }
+  /* Notes pane is phone-only, like the character pane. */
+  #notes-pane, #phone-strip, #cp-live { display: none; }
 
-  /* Move tab: let the action textarea actually use the screen. */
-  body.input-only #input-body[data-active-tab="move"] #player-input-text {
+  /* Move tab: the game log takes the screen, the action box sits under it.
+     #input-body stops scrolling so only the log scrolls. */
+  body.input-only #input-body[data-active-tab="move"] { overflow: hidden !important; }
+  body.input-only #input-body[data-active-tab="move"] #text-scroll {
+    position: static !important;
+    inset: auto !important;
     flex: 1 1 auto;
-    min-height: 160px;
+    min-height: 0;
+    padding: 10px 14px 16px !important;
+    z-index: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  body.input-only #text-content { max-width: none; }
+  body.input-only #new-content-pill { left: 50%; bottom: calc(150px + env(safe-area-inset-bottom)); }
+  body.input-only #input-body[data-active-tab="move"] #player-input-text {
+    flex: 0 0 auto;
+    width: auto;
+    box-sizing: border-box;
+    min-height: 64px;
+    max-height: 30dvh;
     font-size: 16px !important;
-    padding: 14px;
-    margin: 10px 12px;
+    padding: 12px;
+    margin: 8px 12px 6px;
     border-radius: 10px;
   }
+
+  /* Status strip — always visible above the tabs. */
+  body.input-only #phone-strip {
+    display: block;
+    flex: 0 0 auto;
+    padding: 8px 56px 7px 14px;   /* right: clears the fixed ⚙ phone-settings button */
+    background: rgba(0,0,0,0.55);
+    border-bottom: 1px solid rgba(180,140,60,0.25);
+    font: 400 13px/1.35 ui-monospace, monospace;
+    color: #c2b48a;
+  }
+  body.input-only #phone-strip:empty { display: none; }
+  #phone-strip .ps-row1 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+  #phone-strip .ps-name { color: #f4e2a8; font-weight: 700; }
+  #phone-strip .ps-hp { color: #e8a090; }
+  #phone-strip .ps-hp.full { color: #9fd8a8; }
+  #phone-strip .ps-temp { color: #8fc0e8; }
+  #phone-strip .ps-slots { color: #c8b0f0; }
+  #phone-strip .ps-insp { color: #ffd98a; }
+  #phone-strip .ps-cond { color: #e0a060; }
+  #phone-strip .ps-row2 {
+    margin-top: 2px; color: #a8976a; font-size: 12px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  /* Notes pane (Notes tab) — same layout as the Sheet pane. */
+  body.input-only #notes-pane {
+    display: flex !important;
+    flex-direction: column;
+    flex: 1 1 auto;
+    padding: 12px 14px 24px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    color: #d8c694;
+    font: 400 14px/1.5 ui-monospace, monospace;
+  }
+  body.input-only #np-status { color: rgba(180,140,60,0.5); font-style: italic; text-align: center; padding: 8px 0; }
+  body.input-only #np-status:empty { display: none; }
+  body.input-only #np-body blockquote {
+    margin: 8px 0 12px; padding: 6px 10px;
+    border-left: 3px solid rgba(180,140,60,0.55); background: rgba(255,240,200,0.04);
+  }
+  body.input-only #np-body ol { padding-left: 22px; margin: 4px 0 10px; }
+  body.input-only #np-body ol > li::before { content: none; }
+  body.input-only #np-body ol > li { padding-left: 2px; }
+  body.input-only #np-body hr { border: none; border-top: 1px solid rgba(180,140,60,0.25); margin: 14px 0; }
+
+  /* Live block at the top of the Sheet tab. */
+  body.input-only #cp-live { display: block; margin-bottom: 6px; }
+  body.input-only #cp-live:empty { display: none; }
+  #cp-live .cl-section { margin: 0 0 14px; }
+  #cp-live .cl-head {
+    color: #ffd98a; font: 700 13px/1.3 ui-monospace, monospace;
+    letter-spacing: 0.08em; text-transform: uppercase;
+    border-bottom: 1px solid rgba(180,140,60,0.3); padding-bottom: 4px; margin-bottom: 6px;
+  }
+  #cp-live .cl-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 4px 0; }
+  #cp-live .cl-name { color: #d8c694; flex: 1; }
+  #cp-live .sb-faction-standing,
+  #cp-live .sb-quest-status { font: 700 11px/1.3 ui-monospace, monospace; letter-spacing: 0.05em; white-space: nowrap; }
   body.input-only #input-body[data-active-tab="move"] #input-footer {
     padding: 0 12px 12px;
   }
@@ -2104,67 +2250,67 @@
     text-align: center;
     padding: 8px 0;
   }
-  body.input-only #cp-body { width: 100%; }
-  body.input-only #cp-body h1 {
+  body.input-only :is(#cp-body, #np-body) { width: 100%; }
+  body.input-only :is(#cp-body, #np-body) h1 {
     color: #f4e2a8;
     font: 800 22px/1.2 ui-monospace, monospace;
     margin: 0 0 6px;
     border-bottom: 1px solid rgba(180,140,60,0.35);
     padding-bottom: 6px;
   }
-  body.input-only #cp-body h2 {
+  body.input-only :is(#cp-body, #np-body) h2 {
     color: #ffd98a;
     font: 700 17px/1.3 ui-monospace, monospace;
     margin: 20px 0 6px;
     letter-spacing: 0.04em;
     text-transform: uppercase;
   }
-  body.input-only #cp-body h3 {
+  body.input-only :is(#cp-body, #np-body) h3 {
     color: #d8c694;
     font: 700 15px/1.3 ui-monospace, monospace;
     margin: 14px 0 4px;
   }
-  body.input-only #cp-body p {
+  body.input-only :is(#cp-body, #np-body) p {
     margin: 4px 0 10px;
     color: #c2b48a;
   }
-  body.input-only #cp-body strong { color: #f4e2a8; font-weight: 700; }
-  body.input-only #cp-body em     { color: #b8a26a; font-style: italic; }
-  body.input-only #cp-body ul {
+  body.input-only :is(#cp-body, #np-body) strong { color: #f4e2a8; font-weight: 700; }
+  body.input-only :is(#cp-body, #np-body) em     { color: #b8a26a; font-style: italic; }
+  body.input-only :is(#cp-body, #np-body) ul {
     list-style: none;
     padding-left: 0;
     margin: 4px 0 10px;
   }
-  body.input-only #cp-body li {
+  body.input-only :is(#cp-body, #np-body) li {
     padding: 3px 0 3px 14px;
     position: relative;
   }
-  body.input-only #cp-body li::before {
+  body.input-only :is(#cp-body, #np-body) li::before {
     content: '•';
     color: rgba(180,140,60,0.7);
     position: absolute;
     left: 2px;
     top: 3px;
   }
-  body.input-only #cp-body table {
+  body.input-only :is(#cp-body, #np-body) table {
     width: 100%;
     border-collapse: collapse;
     margin: 6px 0 14px;
     font-size: 13px;
   }
-  body.input-only #cp-body th,
-  body.input-only #cp-body td {
+  body.input-only :is(#cp-body, #np-body) th,
+  body.input-only :is(#cp-body, #np-body) td {
     border: 1px solid rgba(180,140,60,0.25);
     padding: 6px 8px;
     text-align: left;
     color: #c2b48a;
   }
-  body.input-only #cp-body th {
+  body.input-only :is(#cp-body, #np-body) th {
     background: rgba(180,140,60,0.12);
     color: #f4e2a8;
     font-weight: 700;
   }
-  body.input-only #cp-body tr:nth-child(even) td { background: rgba(255,255,255,0.02); }
+  body.input-only :is(#cp-body, #np-body) tr:nth-child(even) td { background: rgba(255,255,255,0.02); }
 
   /* Notification dot on the Roll tab when an unresolved DM request targets us. */
   body.input-only .dp-tab.has-request::after {
@@ -3253,6 +3399,7 @@
   /* uniform rail buttons (new launchers + adopted action buttons) */
   :root[data-skin="editorial"] body:not(.input-only) #ed-rail .ed-launch,
   :root[data-skin="editorial"] body:not(.input-only) #ed-rail #dm-help-btn,
+  :root[data-skin="editorial"] body:not(.input-only) #ed-rail #journal-btn,
   :root[data-skin="editorial"] body:not(.input-only) #ed-rail #phone-mode-btn{
     position:static !important; inset:auto !important; opacity:1 !important;
     display:flex !important; flex-direction:column; align-items:center; justify-content:center; gap:4px;
@@ -3670,6 +3817,18 @@
 <!-- DM Help — on-demand hint button -->
 <button id="dm-help-btn" title="Request a DM hint for the current scene">◈ DM Help</button>
 
+<!-- Journal — the player's notes file from the campaign folder -->
+<button id="journal-btn" type="button" title="Open the player's journal"><span class="ed-ic">❦</span> <span class="ed-lbl">Journal</span></button>
+<aside id="journal-panel" aria-label="Journal" hidden>
+  <div id="journal-head">
+    <span id="journal-title">Journal</span>
+    <button id="journal-refresh" type="button" title="Reload">↻</button>
+    <button id="journal-close" type="button" title="Close (Esc)">✕</button>
+  </div>
+  <div id="journal-status"></div>
+  <div id="journal-body"></div>
+</aside>
+
 <!-- Editorial right-edge rail + drawer scrim (shown only under data-skin="editorial" on the TV view).
      #dm-help-btn and #phone-mode-btn are adopted into the rail at load; they are position:fixed,
      so Vellum (rail = display:contents) keeps their original placement untouched. -->
@@ -3738,6 +3897,8 @@
     </div>
     <span id="input-toggle-arrow">▲</span>
   </div>
+  <!-- Phone-only status strip: HP / slots / Inspiration / world clock (filled by _renderPhoneLive) -->
+  <div id="phone-strip"></div>
   <div id="input-body" data-active-tab="move">
     <!-- Phone-only tab bar (shown by ?view=input). Top-level switcher between
          the action input (Move) and the dice pad (Roll). The same DOM children
@@ -3747,6 +3908,7 @@
       <button class="dp-tab active" data-tab="move" type="button">Move</button>
       <button class="dp-tab"        data-tab="roll" type="button">Roll</button>
       <button class="dp-tab"        data-tab="character" type="button">Sheet</button>
+      <button class="dp-tab"        data-tab="notes" type="button">Notes</button>
     </div>
     <div id="phone-status" data-tab-section="move"></div>
     <div id="staged-queue" data-tab-section="move"></div>
@@ -3754,7 +3916,7 @@
     <div id="char-tabs" data-tab-section="move">
       <button class="char-tab active" data-char="Everybody">Everybody</button>
     </div>
-    <textarea id="player-input-text" rows="2" placeholder="Enter action or dialogue…" maxlength="500"
+    <textarea id="player-input-text" rows="2" placeholder="Enter action or dialogue…" maxlength="5000"
               data-tab-section="move"></textarea>
     <div id="input-footer" data-tab-section="move">
       <button id="skip-turn-btn" style="display:none" title="Skip this character's turn">Skip Turn</button>
@@ -3801,8 +3963,15 @@
     </div>
     <!-- Phone-only character sheet pane (Sheet tab) -->
     <div id="character-pane" data-tab-section="character">
+      <!-- Live state (from the DM's stat pushes) above the character file -->
+      <div id="cp-live"></div>
       <div id="cp-status">Loading…</div>
       <div id="cp-body"></div>
+    </div>
+    <!-- Phone-only journal pane (Notes tab) — same /journal source as the TV Journal panel -->
+    <div id="notes-pane" data-tab-section="notes">
+      <div id="np-status">Loading…</div>
+      <div id="np-body"></div>
     </div>
   </div>
 </div>
@@ -7656,6 +7825,7 @@ function connect() {
       if (payload.stats.ruleset) {
         updateRulesetBadge(payload.stats.ruleset);
       }
+      _renderPhoneLive(payload.stats);
     }
     if (payload.staged_inputs !== undefined) {
       _handleStagedInputs(payload.staged_inputs);
@@ -7787,9 +7957,18 @@ connect();
     document.body.classList.add('input-only');
     const ip = document.getElementById('input-panel');
     if (ip) ip.classList.remove('collapsed');
+    // Move tab hosts the real story feed above the action box: relocate
+    // #text-scroll (and its "New ↓" pill) into #input-body as a Move section.
+    const _ib = document.getElementById('input-body');
+    const _ps = document.getElementById('phone-status');
+    ['text-scroll', 'new-content-pill'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el && _ib && _ps) { el.dataset.tabSection = 'move'; _ib.insertBefore(el, _ps); }
+    });
     _initInputTabs();
     _initDicePad();
     _refreshPhoneStatus();   // seed the turn-status strip
+    _renderPhoneLive({});
     // No character bound yet → show the first-screen picker (Phone Mode flow).
     if (!_qp.has('char') && !_qp.has('character')) _initCharSelect();
   } else {
@@ -7840,7 +8019,7 @@ function _onscreenDiceOn() { try { return localStorage.getItem('dnd-onscreen-dic
     // Adopt the existing fixed-position action buttons into the rail. Because
     // they are position:fixed, Vellum (#ed-rail: display:contents) leaves them
     // exactly where they were; Editorial lays them out as a vertical column.
-    ['dm-help-btn', 'phone-mode-btn'].forEach(id => {
+    ['journal-btn', 'dm-help-btn', 'phone-mode-btn'].forEach(id => {
       const el = document.getElementById(id);
       if (el && el.parentElement !== rail) rail.appendChild(el);
     });
@@ -8059,10 +8238,20 @@ function _initInputTabs() {
 }
 
 function _setActiveTab(tab) {
-  if (tab !== 'move' && tab !== 'roll' && tab !== 'character') return;
+  if (tab !== 'move' && tab !== 'roll' && tab !== 'character' && tab !== 'notes') return;
   const body = document.getElementById('input-body');
   if (!body) return;
   body.dataset.activeTab = tab;
+  // Notes: load now, then poll while the tab stays open.
+  clearInterval(window._phoneNotesTimer);
+  if (tab === 'notes') {
+    _loadPhoneNotes();
+    window._phoneNotesTimer = setInterval(_loadPhoneNotes, 20000);
+  }
+  // Back on Move: the log was hidden, so jump to the newest text.
+  if (tab === 'move' && !userScrolledUp) {
+    requestAnimationFrame(() => { textScroll.scrollTop = textScroll.scrollHeight; });
+  }
   document.querySelectorAll('.dp-tab').forEach(b => {
     b.classList.toggle('active', b.dataset.tab === tab);
   });
@@ -8075,6 +8264,109 @@ function _setActiveTab(tab) {
   // each subsequent open so HP / slots / conditions stay current with the
   // campaign file (which the DM updates between turns).
   if (tab === 'character') _loadCharacterSheet();
+}
+
+// ── Phone status strip + Sheet live block ────────────────────────────────
+// Fed from every stats push. World time, factions and quests arrive only in
+// some pushes, so the last seen values are cached here. `var` + guard: the
+// phone init block calls _renderPhoneLive before this line executes.
+var _phoneLive = _phoneLive || { wt: null, factions: null, quests: null };
+
+function _phoneBoundPlayer() {
+  const qp = new URLSearchParams(location.search);
+  const want = (qp.get('char') || qp.get('character') || localStorage.getItem('dnd_player_name') || '')
+                 .trim().toLowerCase();
+  const names = Object.keys(_playerData);
+  if (!names.length) return null;
+  const hit = names.find(n => n.toLowerCase() === want)
+           || (want && names.find(n => n.toLowerCase().startsWith(want.split(/\s+/)[0])))
+           || (names.length === 1 ? names[0] : null);
+  return hit ? _playerData[hit] : null;
+}
+
+function _renderPhoneLive(stats) {
+  if (!document.body.classList.contains('input-only')) return;
+  _phoneLive = _phoneLive || { wt: null, factions: null, quests: null };
+  if (stats.world_time) _phoneLive.wt = stats.world_time;
+  if ('factions' in stats) _phoneLive.factions = stats.factions || [];
+  if ('quests' in stats) _phoneLive.quests = stats.quests || [];
+
+  const p = _phoneBoundPlayer();
+  const wt = _phoneLive.wt;
+  const strip = document.getElementById('phone-strip');
+  if (strip) {
+    let row1 = '';
+    if (p) {
+      row1 += `<span class="ps-name">${_escHtml(p.name.split(' ')[0])}</span>`;
+      if (p.hp) {
+        const full = p.hp.current >= p.hp.max ? ' full' : '';
+        row1 += `<span class="ps-hp${full}">♥ ${p.hp.current}/${p.hp.max}</span>`;
+        if (p.hp.temp) row1 += `<span class="ps-temp">+${p.hp.temp} tmp</span>`;
+      }
+      const slots = Object.entries(p.spell_slots || {})
+        .filter(([, s]) => s && s.max)
+        .sort(([a], [b]) => a - b)
+        .map(([lvl, s]) => `L${lvl} ${s.max - (s.used || 0)}/${s.max}`);
+      if (slots.length) row1 += `<span class="ps-slots">✦ ${slots.join(' · ')}</span>`;
+      if (p.inspiration && p.inspiration !== '0') row1 += `<span class="ps-insp">★ Insp</span>`;
+      if (p.concentration) row1 += `<span class="ps-cond">◎ ${_escHtml(p.concentration)}</span>`;
+      (p.conditions || []).forEach(c => { row1 += `<span class="ps-cond">${_escHtml(c)}</span>`; });
+    }
+    const row2 = wt ? [wt.date, wt.time, wt.season].filter(Boolean).map(_escHtml).join(' · ') : '';
+    strip.innerHTML = (row1 ? `<div class="ps-row1">${row1}</div>` : '')
+                    + (row2 ? `<div class="ps-row2">${row2}</div>` : '');
+  }
+
+  const live = document.getElementById('cp-live');
+  if (live) {
+    const section = (title, rows) => rows.length
+      ? `<div class="cl-section"><div class="cl-head">${title}</div>${rows.join('')}</div>` : '';
+    const row = (name, cls, label) =>
+      `<div class="cl-row"><span class="cl-name">${_escHtml(name)}</span><span class="${cls}">${_escHtml(label)}</span></div>`;
+    const condRows = [];
+    if (p) {
+      (p.conditions || []).forEach(c => condRows.push(row(c, 'sb-quest-status threat', 'active')));
+      if (p.concentration) condRows.push(row(p.concentration, 'sb-quest-status active', 'concentrating'));
+    }
+    const FS = ['allied', 'friendly', 'neutral', 'unfriendly', 'suspicious', 'hostile'];
+    const QS = ['active', 'threat', 'resolved', 'failed'];
+    live.innerHTML =
+        section('Conditions', condRows)
+      + section('Quests', (_phoneLive.quests || []).map(q => {
+          const s = (q.status || '').toLowerCase();
+          return row(q.name || '—', 'sb-quest-status ' + (QS.includes(s) ? s : 'unknown'), q.status || '—');
+        }))
+      + section('Factions', (_phoneLive.factions || []).map(f => {
+          const s = (f.standing || '').toLowerCase();
+          return row(f.name || '—', 'sb-faction-standing ' + (FS.includes(s) ? s : 'unknown'), f.standing || '—');
+        }));
+  }
+}
+
+// ── Notes pane (Notes tab) ───────────────────────────────────────────────
+let _phoneNotesMd = null;
+async function _loadPhoneNotes() {
+  const status = document.getElementById('np-status');
+  const bodyEl = document.getElementById('np-body');
+  const pane   = document.getElementById('notes-pane');
+  if (!status || !bodyEl) return;
+  if (_phoneNotesMd === null) status.textContent = 'Loading…';
+  try {
+    const res = await fetch('/journal', { headers: _authHeaders(), cache: 'no-store' });
+    if (!res.ok) {
+      status.textContent = res.status === 404 ? 'No journal in this campaign yet.' : `Could not load notes (${res.status})`;
+      return;
+    }
+    const md = await res.text();
+    status.textContent = '';
+    if (md === _phoneNotesMd) return;
+    _phoneNotesMd = md;
+    const top = pane.scrollTop;
+    bodyEl.innerHTML = _renderMarkdown(md);
+    pane.scrollTop = top;
+  } catch (e) {
+    status.textContent = `Network error — ${e.message || e}`;
+  }
 }
 
 // ── Character sheet pane (Sheet tab) ─────────────────────────────────────
@@ -8155,6 +8447,33 @@ function _renderMarkdown(md) {
       out.push('<ul>' + items.map(t => `<li>${t}</li>`).join('') + '</ul>');
       continue;
     }
+    // Numbered list (indented bullets beneath an item stay inside it)
+    if (/^\s*\d+\.\s+/.test(line)) {
+      const items = [];
+      while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
+        let item = inline(lines[i].replace(/^\s*\d+\.\s+/, ''));
+        i++;
+        const sub = [];
+        while (i < lines.length && /^\s+-\s+/.test(lines[i])) {
+          sub.push(inline(lines[i].replace(/^\s*-\s+/, '')));
+          i++;
+        }
+        if (sub.length) item += '<ul>' + sub.map(t => `<li>${t}</li>`).join('') + '</ul>';
+        items.push(item);
+      }
+      out.push('<ol>' + items.map(t => `<li>${t}</li>`).join('') + '</ol>');
+      continue;
+    }
+    // Blockquote (consecutive > lines; a bare > is a line break)
+    if (/^\s*>/.test(line)) {
+      const q = [];
+      while (i < lines.length && /^\s*>/.test(lines[i])) {
+        q.push(inline(lines[i].replace(/^\s*>\s?/, '')));
+        i++;
+      }
+      out.push('<blockquote>' + q.join('<br>') + '</blockquote>');
+      continue;
+    }
     // Blank line → paragraph break
     if (line.trim() === '') { i++; continue; }
     // Otherwise paragraph (collect consecutive non-blank, non-special lines)
@@ -8162,6 +8481,7 @@ function _renderMarkdown(md) {
     i++;
     while (i < lines.length && lines[i].trim() !== '' && !/^#{1,3}\s/.test(lines[i])
            && !/^\s*-\s+/.test(lines[i]) && !lines[i].includes('|')
+           && !/^\s*\d+\.\s+/.test(lines[i]) && !/^\s*>/.test(lines[i])
            && !/^---+\s*$/.test(lines[i])) {
       para.push(lines[i]); i++;
     }
@@ -8169,6 +8489,57 @@ function _renderMarkdown(md) {
   }
   return out.join('\n');
 }
+
+// ── Journal panel (player's notes file) ──────────────────────────────────
+// Reloads on open and every 20 s while open, so notes the DM writes at scene
+// boundaries appear without a page refresh. Scroll position is kept.
+(function _initJournal() {
+  const btn    = document.getElementById('journal-btn');
+  const panel  = document.getElementById('journal-panel');
+  if (!btn || !panel) return;
+  const bodyEl = document.getElementById('journal-body');
+  const status = document.getElementById('journal-status');
+  const title  = document.getElementById('journal-title');
+  let timer = null;
+  let lastMd = null;
+
+  async function load() {
+    try {
+      const res = await fetch('/journal', { headers: _authHeaders(), cache: 'no-store' });
+      if (!res.ok) {
+        status.textContent = res.status === 404 ? 'No journal in this campaign yet.' : `Could not load journal (${res.status})`;
+        return;
+      }
+      const t = res.headers.get('X-Journal-Title');
+      if (t) title.textContent = t;
+      const md = await res.text();
+      status.textContent = '';
+      if (md === lastMd) return;
+      lastMd = md;
+      const top = bodyEl.scrollTop;
+      bodyEl.innerHTML = _renderMarkdown(md);
+      bodyEl.scrollTop = top;
+    } catch (e) {
+      status.textContent = `Network error — ${e.message || e}`;
+    }
+  }
+  function open() {
+    panel.hidden = false;
+    btn.classList.add('active');
+    load();
+    timer = setInterval(load, 20000);
+  }
+  function close() {
+    panel.hidden = true;
+    btn.classList.remove('active');
+    clearInterval(timer);
+    timer = null;
+  }
+  btn.addEventListener('click', e => { e.stopPropagation(); panel.hidden ? open() : close(); });
+  document.getElementById('journal-close').addEventListener('click', close);
+  document.getElementById('journal-refresh').addEventListener('click', () => { lastMd = null; load(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) close(); });
+})();
 
 // ── Shared HTML-entity escape ────────────────────────────────────────────
 // Server-side input sanitization for labels and character names strips

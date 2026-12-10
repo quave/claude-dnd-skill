@@ -209,7 +209,7 @@ def _sanitize_input(text: str) -> str:
     """Strip control chars and shell metacharacters from player input text."""
     text = _SHELL_CHARS.sub("", text)
     text = _PRINTABLE.sub("", text)
-    return text[:500].strip()
+    return text[:5000].strip()
 
 
 def _char_ok(name: str, known: set) -> bool:
@@ -2078,7 +2078,7 @@ def player_input():
     import time
     data = request.get_json(force=True, silent=True) or {}
     character = str(data.get("character", "Party"))[:50]
-    text = str(data.get("text", ""))[:500]
+    text = str(data.get("text", ""))[:5000]
     hold = bool(data.get("hold", False))
 
     # Strip shell metacharacters — input is player dialogue/action, not commands
@@ -2349,10 +2349,15 @@ def get_character_sheet(character):
     camp = re.sub(r"[^A-Za-z0-9_-]", "", camp)[:50]
 
     root = os.environ.get("DND_CAMPAIGN_ROOT", os.path.expanduser("~/.claude/dnd"))
+    # Character files are stored slugged ("Sylvaren Ashmoor" → sylvaren-ashmoor.md),
+    # so try the name as given first, then its slug.
+    slug = re.sub(r"[\s_]+", "-", safe.lower())
+    names = [safe] if slug == safe else [safe, slug]
     candidates = []
-    if camp:
-        candidates.append(os.path.join(root, "campaigns", camp, "characters", f"{safe}.md"))
-    candidates.append(os.path.expanduser(f"~/.claude/dnd/characters/{safe}.md"))
+    for n in names:
+        if camp:
+            candidates.append(os.path.join(root, "campaigns", camp, "characters", f"{n}.md"))
+        candidates.append(os.path.expanduser(f"~/.claude/dnd/characters/{n}.md"))
 
     for path in candidates:
         if os.path.isfile(path):
@@ -2364,6 +2369,47 @@ def get_character_sheet(character):
             return Response(body, mimetype="text/markdown; charset=utf-8")
 
     return f"No sheet found for '{safe}' in campaign '{camp}'", 404
+
+
+@app.route("/journal", methods=["GET"])
+def get_journal():
+    """Return the player's journal markdown for the active campaign.
+
+    The journal is the player-safe notes file kept in the campaign folder
+    (e.g. "Sylvaren's notes.md") — any top-level *notes*.md file. When there
+    are several, the most recently modified wins. Returns text/markdown; the
+    browser renders it with the same minimal renderer as the Sheet tab.
+    """
+    if not _token_ok():
+        return "Forbidden", 403
+
+    try:
+        camp = open(CAMP_FILE, encoding="utf-8").read().strip()
+    except Exception:
+        camp = ""
+    # Same allowlist as /character — CAMP_FILE is writable within the trust boundary.
+    camp = re.sub(r"[^A-Za-z0-9_-]", "", camp)[:50]
+    if not camp:
+        return "No active campaign", 404
+
+    camp_dir = _find_campaign(camp)
+    try:
+        notes = [p for p in camp_dir.iterdir()
+                 if p.is_file() and p.suffix.lower() == ".md" and "notes" in p.name.lower()]
+    except Exception:
+        notes = []
+    if not notes:
+        return f"No journal found in campaign '{camp}'", 404
+
+    path = max(notes, key=lambda p: p.stat().st_mtime)
+    try:
+        body = _read_text(path)
+    except Exception as e:
+        return f"Read error: {e}", 500
+    resp = Response(body, mimetype="text/markdown")
+    resp.headers["X-Journal-Title"] = re.sub(r"[^\x20-\x7E]", "", path.stem)[:80]
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 
 @app.route("/device/approve", methods=["POST"])
@@ -2708,7 +2754,6 @@ def stream():
         headers={
             "Cache-Control": "no-cache",
             "X-Accel-Buffering": "no",
-            "Transfer-Encoding": "chunked",
         },
     )
     # Force a single authoritative Connection header — Werkzeug otherwise
