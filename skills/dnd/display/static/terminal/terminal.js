@@ -645,7 +645,7 @@
       if (ab) line(`<span class="tsb-k">  </span>${ab}`);
     }
     const sl = slotsStr(p);
-    if (sl.txt !== '—') line(`<span class="tsb-k">SLOTS</span><span class="c-slots" style="width:auto">${esc(sl.txt)}</span> <span class="c-dim">${esc(sl.title)}</span>`);
+    if (sl.txt !== '—') line(`<span class="tsb-k">SLOTS</span><span class="c-slots" style="width:auto" title="${esc(sl.title)}">${esc(sl.txt)}</span>`);
     const cond = condStr(p);
     line(`<span class="tsb-k">COND</span>${esc(cond || '—')}`);
     const atk = p.sheet && Array.isArray(p.sheet.attacks) ? p.sheet.attacks : [];
