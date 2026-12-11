@@ -12,29 +12,28 @@ A third display style, **Terminal**, for the desktop (TV) view of the display ap
 ## Layout
 ```
 ┌ tree ────┬ file ─────────────────────────┬ log ───────────────────────────┐
-│ top      │ top - 10:13  19 Hollowmoon …  │ ❯ I set the bowl down.         │
+│ party    │ party - 10:13  19 Hollowmoon …│ ❯ I set the bowl down.         │
 │ chars/   │   NAME  LV HP   AC INIT …     │ The lamp gutters. Mother Sloe  │
 │ notes.md │                               │ waits, hands folded.       [▶] │
 │ …        │                               │ Sloe: "You gave your word."    │
 │          │                               │ sylvaren@pale-tithe ~ ❯ _      │
 └──────────┴───────────────────────────────┴────────────────────────────────┘
-[pale-tithe] top           ● autorun   The Terraces · 19 Hollowmoon · 10:13 · deep winter…
+[pale-tithe] party         ● autorun   The Terraces · 19 Hollowmoon · 10:13 · deep winter…
 ```
 - **Columns:** at viewport width ≥ 1500 px, `minmax(0,300px) minmax(600px,1fr) minmax(0,600px)`; below 1500 px, `20% 40% 40%`. Both give 300/600/600 at exactly 1500 px. There are no drag handles and no collapsing.
 - **Status bar** (one line, tmux style, bottom): `[pale-tithe]`, the open file's name, the autorun state, then scene · date · time · season (season truncated with an ellipsis).
-- **Hidden** under this skin: the background layers, canvases, particles, vignette and frame; the party sidebar (`top` replaces it); the Journal button and panel (the tree replaces them); the corner logo; the scene indicator (it moves to the status bar); the floating settings column (it moves to the `settings` file). DM Help is reachable through `/help`, if the command list grows. Dice come through `/roll`.
+- **Hidden** under this skin: the background layers, canvases, particles, vignette and frame; the party sidebar (`party` replaces it); the Journal button and panel (the tree replaces them); the corner logo; the scene indicator (it moves to the status bar); the floating settings column (it moves to the `settings` file). DM Help is reachable through `/help`, if the command list grows. Dice come through `/roll`.
 
 ## Left panel: file tree
 ```
 ~/the-pale-tithe
-├─ top
+├─ party
 ├─ characters/
 │  ├─ sylvaren-ashmoor.md
 │  ├─ aerith.md
 │  ├─ kestrel.md
 │  └─ vessa.md
 ├─ notes.md
-├─ quests.md
 ├─ factions.md
 ├─ events.log
 ├─ prices.md
@@ -48,10 +47,9 @@ A third display style, **Terminal**, for the desktop (TV) view of the display ap
 ```
 | Entry | Source |
 |---|---|
-| `top` | live stats (SSE / last `/stats` state) |
+| `party` | live stats (SSE / last `/stats` state): the party table, then the quest cards (stats `quests`) |
 | `characters/*.md` | one per party member in stats; content = the live stat block + `/character/<name>` (the existing sheet union) |
 | `notes.md` | `/journal` |
-| `quests.md` | stats `quests` (name, status), grouped by status |
 | `factions.md` | stats `factions` |
 | `events.log` | `/journal/events` |
 | `prices.md` | `/journal/shops` (already filtered to visited shops, no DM lines) |
@@ -61,11 +59,12 @@ A third display style, **Terminal**, for the desktop (TV) view of the display ap
 The tree shows **no "new" markers**. Folders fold and unfold, and their state is remembered per browser.
 
 ## Middle panel: the open file
-- **Default: `top`**, an htop-style party table.
-  - **Header:** `top - <time>  <date>  XP <current>/<next>`, plus `round N` in combat.
+- **Default: `party`**, an htop-style party table, then the quest cards.
+  - **Header:** `party - <time>  <date>  XP <current>/<next>`, plus `round N` in combat.
   - **Columns:** NAME, LV, HP bar `[##########] 59+24` (temp HP as `+N`), AC, INIT, SPD (shown as written: `10.5m`, `fly18m`), SLOTS (`●` used / `○` free, one group per level), `★` Inspiration, COND/CONC.
   - **Combat** (stats have `turn_order`): rows sort by initiative, the active turn gets a glowing `▶`, and enemies from `turn_order` appear as dim rows with no HP.
-  - **Keys:** j/k move, Enter opens that character's sheet; a click does the same.
+  - **Keys:** j/k move, Enter opens that character's sheet; a click does the same. Past the last row, j scrolls down to the cards (k scrolls back up first); Space/PageDown and b/PageUp scroll.
+  - **Quest cards** (added 2026-12-11; they replace `quests.md`): a `## quests` heading with counts (`3 active · 11 open · 17 resolved`), then a grid of cards (one column on a narrow panel). Each card has a `[status]` tag and a left border in the status colour (threat red, active yellow, open cyan, resolved green, failed red), a title and a body: a quest written `Title: the rest` splits at the first `: `. Order: threats, active, then open, each in the order given. Resolved and failed cards fold under `▸ resolved (n)`, dimmed; the fold is remembered per browser. The cards re-render on every stats push.
 - **Markdown files render "glow-style":**
   - monospace, with a line-number gutter (a CSS counter per block: paragraph, list item, heading, table row);
   - headings keep their visible `##` in colour; bold and italics are colour, not weight;
@@ -81,7 +80,7 @@ The tree shows **no "new" markers**. Folders fold and unfold, and their state is
 - **Auto-refresh:**
   - **When:** after every stats push and every narration block (debounced ~1.5 s), plus a 30 s poll.
   - **How:** the open file re-renders and keeps its scroll position; `events.log` sticks to its newest line.
-  - **Maps:** a map that wasn't in the previous listing opens on its own **only if** the middle panel shows `top` or a map (the newest by mtime). It never pulls the player out of a sheet or notes.
+  - **Maps:** a map that wasn't in the previous listing opens on its own **only if** the middle panel shows `party` or a map (the newest by mtime). It never pulls the player out of a sheet or notes.
 
 ## Right panel: log and input
 - **Shell-transcript log:**
@@ -143,13 +142,13 @@ onscreen_dice = off
 
 ## Verification
 - **Run it:** in the fork, using the smoke recipe on port 5051 against a scratch campaign copy, with SSE driven by `curl /chunk` and `/stats` (including a `turn_order` for combat mode).
-- **Check it visually in Chrome:** 1920×1080 and 1280×800, dark and light; one shot each with `top`, a sheet, a map and events.
+- **Check it visually in Chrome:** 1920×1080 and 1280×800, dark and light; one shot each with `party`, a sheet, a map and events.
 - **Check the flows:** prompt → stage → queue line; DM echo → `❯` line and the spinner clears; `/roll` → queue; auto-open of a new map (copy a round file into the scratch `maps/`); Tab and Esc keys.
 - **Check nothing else changed:** vellum and editorial, and the phone view.
 
 ## As built (2026-12-10)
 Checked in Chrome against a scratch copy of the campaign on port 5051:
-- **Views:** 1728 px wide (the ≥1500 px layout, `300px 796px 600px`) and a 1280 px iframe (20/40/40); dark and light; `top` in and out of combat; a sheet; `events.log` with an anchor jump; a map; settings.
+- **Views:** 1728 px wide (the ≥1500 px layout, `300px 796px 600px`) and a 1280 px iframe (20/40/40); dark and light; `party` in and out of combat; a sheet; `events.log` with an anchor jump; a map; settings.
 - **Prompt flow:** stage → `[Everybody]: …` in the queue, the spinner, then the DM echo clears it.
 - **Unchanged:** vellum on the desktop, and the phone view (falls back to vellum; Terminal is not in its picker).
 - **Tests:** the upstream suite passes (396 passed, 4 skipped).
@@ -159,7 +158,10 @@ Differences from the spec above:
 - **Contrast:** dim text in dark mode uses Tokyo Night `dark5` `#737aa2` (4.1:1), not `comment` `#565f89` (2.8:1). In light mode the Day accents are deepened (blue `#2959aa`, green `#485e30`, magenta `#7847bd`, orange `#965027`, red `#c64343`, teal `#387068`, comment `#5f6796`). Glow stays off in light mode.
 - **Narration badges:** upstream 2.5.0's icon badges are hidden in this skin.
 - **Tree:** on a browser's first visit, `characters/`, `maps/` and the newest module folder are open. The open/closed state is then remembered.
-- **Narrow screens:** below ~1500 px the `top` table is wider than the middle panel and scrolls sideways.
+- **Narrow screens:** below ~1500 px the party table is wider than the middle panel and scrolls sideways on its own; the quest cards below it wrap to the panel.
 - **Prompt player:** the prompt user and `/roll` use the first character with real HP, so a stub card never becomes the player.
 - **Extra keys:** Enter in a text pane returns to the prompt; command aliases `/r`, `/o`, `/ooc`, `/h`.
 - **Live display:** the running display picks up the new `index.html` only after a restart (`start_ui.sh`). Flask caches templates.
+
+## Changes after the build
+- **2026-12-11: `top` → `party`, quests as cards.** The tree's first entry and the default view are now `party`; the quest list moved from `quests.md` (removed from the tree) into cards under the party table. A browser that had `top` or `quests.md` open lands on `party`. A stored file that no longer exists now falls back to `party` with the title and status bar updated (before, the old title stayed). Checked on 5051 against a scratch copy: dark and light at 1728 px, dark in a 1280 px iframe (middle panel 502 px: the table scrolls sideways, cards in one column), the resolved fold, and j/k past the last row.

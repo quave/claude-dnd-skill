@@ -57,6 +57,7 @@
 :root[data-skin="terminal"] .t-glow,
 :root[data-skin="terminal"] #term-prompt .tp-arrow,
 :root[data-skin="terminal"] .tm-h,
+:root[data-skin="terminal"] .tq-h,
 :root[data-skin="terminal"] .tm-wl:not(.dead),
 :root[data-skin="terminal"] #text-content .npc-name,
 :root[data-skin="terminal"] #text-content .player-block p:first-of-type::before,
@@ -174,7 +175,7 @@
 :root[data-skin="terminal"] #term-tree:focus-within .tn.cur,
 :root[data-skin="terminal"] #term-tree:focus .tn.cur { background: var(--t-sel); outline: 1px solid color-mix(in srgb, var(--t-blue) 45%, transparent); }
 :root[data-skin="terminal"] .k-dir { color: var(--t-blue); }
-:root[data-skin="terminal"] .k-top { color: var(--t-green); }
+:root[data-skin="terminal"] .k-party { color: var(--t-green); }
 :root[data-skin="terminal"] .k-char { color: var(--t-fg); }
 :root[data-skin="terminal"] .k-md { color: var(--t-fg-dim); }
 :root[data-skin="terminal"] .k-log { color: var(--t-teal); }
@@ -254,13 +255,15 @@
 :root[data-skin="terminal"] .tsb-sep { color: var(--t-comment); }
 :root[data-skin="terminal"] .tsb-k { color: var(--t-blue); display: inline-block; min-width: 6ch; }
 
-/* top: htop-style party table */
-:root[data-skin="terminal"] #term-view-body.tv-top { padding: 10px 8px; }
+/* party: htop-style party table, then the quest cards */
+:root[data-skin="terminal"] #term-view-body.tv-party { padding: 10px 8px; }
 :root[data-skin="terminal"] .tt-line { white-space: pre; overflow: hidden; text-overflow: ellipsis; }
 :root[data-skin="terminal"] .tt-l1 b { color: var(--t-green); font-weight: 500; }
 :root[data-skin="terminal"] .tt-k { color: var(--t-blue); }
 :root[data-skin="terminal"] .tt-season { color: var(--t-comment); }
-:root[data-skin="terminal"] .tt-rows { margin-top: .9em; }
+:root[data-skin="terminal"] .tt-rows { margin-top: .9em; overflow-x: auto; }
+/* the table may be wider than a narrow panel: it scrolls sideways on its own, the cards below wrap */
+:root[data-skin="terminal"] .tt-grid { width: max-content; min-width: 100%; }
 :root[data-skin="terminal"] .tt-row { display: flex; gap: 1ch; padding: 0 .5ch; line-height: 1.75; white-space: nowrap; cursor: pointer; }
 :root[data-skin="terminal"] .tt-row:hover { background: color-mix(in srgb, var(--t-bg-hl) 60%, transparent); }
 :root[data-skin="terminal"] .tt-hdr { background: var(--t-green); color: var(--t-bg); font-weight: 600; cursor: default; }
@@ -292,6 +295,42 @@
 :root[data-skin="terminal"] .hp-e { color: var(--t-gutter); }
 :root[data-skin="terminal"] .hp-t { color: var(--t-cyan); }
 :root[data-skin="terminal"] .tt-help { margin-top: 1.2em; color: var(--t-comment); }
+
+/* quest cards */
+:root[data-skin="terminal"] .tq-h { margin: 1.6em 0 .7em; color: var(--t-blue); font-weight: 600; }
+:root[data-skin="terminal"] .tq-h .c-dim { font-weight: 400; margin-left: 1ch; }
+:root[data-skin="terminal"] .tq-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 36ch), 1fr)); gap: 8px; }
+:root[data-skin="terminal"] .tq-card {
+  --tq-c: var(--t-blue);
+  border: 1px solid var(--t-border);
+  border-left: 2px solid var(--tq-c);
+  background: var(--t-bg-dark);
+  padding: 6px 10px 7px;
+  line-height: 1.45;
+  min-width: 0;
+}
+:root[data-skin="terminal"] .tq-top { display: flex; gap: 1ch; align-items: baseline; }
+:root[data-skin="terminal"] .tq-st { flex: none; color: var(--tq-c); font-size: .85em; }
+:root[data-skin="terminal"] .tq-st::before { content: '['; color: var(--t-comment); }
+:root[data-skin="terminal"] .tq-st::after { content: ']'; color: var(--t-comment); }
+:root[data-skin="terminal"] .tq-name { color: var(--t-fg); font-weight: 500; overflow-wrap: anywhere; }
+:root[data-skin="terminal"] .tq-body { color: var(--t-fg-dim); margin-top: .25em; overflow-wrap: anywhere; }
+:root[data-skin="terminal"] .tq-note { color: var(--t-comment); }
+:root[data-skin="terminal"] .tq-threat { --tq-c: var(--t-red); background: color-mix(in srgb, var(--t-red) 7%, var(--t-bg-dark)); }
+:root[data-skin="terminal"] .tq-active { --tq-c: var(--t-yellow); }
+:root[data-skin="terminal"] .tq-open { --tq-c: var(--t-cyan); }
+:root[data-skin="terminal"] .tq-resolved { --tq-c: var(--t-green); }
+:root[data-skin="terminal"] .tq-failed { --tq-c: var(--t-red); }
+:root[data-skin="terminal"] .tq-resolved,
+:root[data-skin="terminal"] .tq-failed { opacity: .65; }
+:root[data-skin="terminal"] .tq-threat .tq-st,
+:root[data-skin="terminal"] .tq-active .tq-st { text-shadow: 0 0 6px color-mix(in srgb, currentColor var(--t-glow-a), transparent); }
+:root[data-skin="terminal"] details.tq-done { margin-top: 1em; }
+:root[data-skin="terminal"] details.tq-done > summary { list-style: none; cursor: pointer; color: var(--t-comment); margin-bottom: .6em; }
+:root[data-skin="terminal"] details.tq-done > summary::-webkit-details-marker { display: none; }
+:root[data-skin="terminal"] details.tq-done > summary::before { content: '▸ '; color: var(--t-blue); }
+:root[data-skin="terminal"] details.tq-done[open] > summary::before { content: '▾ '; }
+:root[data-skin="terminal"] details.tq-done > summary:hover { color: var(--t-fg-dim); }
 
 /* settings */
 :root[data-skin="terminal"] .ts-row { display: flex; white-space: pre; cursor: pointer; line-height: 1.75; }

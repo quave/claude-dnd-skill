@@ -47,7 +47,7 @@
     maps: null,                     // /journal/maps list
     mapByPath: {},                  // tree path → map entry
     tree: null, rows: [],
-    open: store.get('term-open', 'top'),
+    open: ({ top: 'party', 'quests.md': 'party' })[store.get('term-open', 'party')] || store.get('term-open', 'party'),
     cache: {},                      // path → markdown text
     scroll: {},                     // path → scrollTop
     openDirs: new Set(store.json('term-open-dirs', null) || ['characters', 'maps']),
@@ -57,6 +57,7 @@
     history: store.json('term-history', []),
     hIdx: -1, draft: '',
     lastPane: 'tree',
+    questsDoneOpen: store.get('term-quests-done', '0') === '1',
     playerKeys: '',
   };
   if (typeof _phoneLive === 'object' && _phoneLive) {
@@ -74,7 +75,7 @@
       <div class="term-body" id="term-tree-body"></div>
     </aside>
     <main id="term-view" class="term-pane" tabindex="0" aria-label="Open file">
-      <div class="term-title" id="term-view-title">top</div>
+      <div class="term-title" id="term-view-title">party</div>
       <div class="term-body" id="term-view-body"></div>
     </main>
     <section id="term-right" class="term-pane" aria-label="Log and prompt">
@@ -108,7 +109,7 @@
   const panes = { tree: $('term-tree'), view: $('term-view'), log: logScroll };
 
   // ── tree ───────────────────────────────────────────────────────────────
-  const KIND = { 'notes.md': 'md', 'quests.md': 'md', 'factions.md': 'md', 'events.log': 'log', 'prices.md': 'md', 'settings': 'settings' };
+  const KIND = { 'notes.md': 'md', 'factions.md': 'md', 'events.log': 'log', 'prices.md': 'md', 'settings': 'settings' };
   const SRC = { 'notes.md': '/journal', 'events.log': '/journal/events', 'prices.md': '/journal/shops' };
 
   function charFiles() {
@@ -120,7 +121,7 @@
   }
   function buildTree() {
     const top = { type: 'dir', name: '', path: '', children: [] };
-    top.children.push({ type: 'file', name: 'top', path: 'top', kind: 'top' });
+    top.children.push({ type: 'file', name: 'party', path: 'party', kind: 'party' });
     top.children.push({ type: 'dir', name: 'characters', path: 'characters', children: charFiles() });
     Object.keys(KIND).forEach(n => top.children.push({ type: 'file', name: n, path: n, kind: KIND[n] }));
     const maps = { type: 'dir', name: 'maps', path: 'maps', children: [] };
@@ -217,7 +218,7 @@
   // ── opening files ──────────────────────────────────────────────────────
   function isMapPath(p) { return /^maps\//.test(p || '') && !!T.mapByPath[p]; }
   function kindOf(path) {
-    if (path === 'top') return 'top';
+    if (path === 'party') return 'party';
     if (path === 'settings') return 'settings';
     if (/^characters\//.test(path)) return 'char';
     if (/^maps\//.test(path)) return 'map';
@@ -231,7 +232,7 @@
 
   async function openPath(path, opts) {
     opts = opts || {};
-    if (!kindOf(path)) path = 'top';
+    if (!kindOf(path)) path = 'party';
     if (T.open !== path) T.scroll[T.open] = viewBody.scrollTop;
     const changed = T.open !== path;
     T.open = path;
@@ -286,19 +287,18 @@
     const path = T.open;
     const kind = kindOf(path);
     try {
-      if (kind === 'top') return setView('tv-top', topHtml(), o.mode === 'restore' ? 'restore' : 'keep');
+      if (kind === 'party') return setView('tv-party', partyHtml(), o.mode === 'restore' ? 'restore' : 'keep');
       if (kind === 'settings') return setView('tv-md tv-settings', settingsHtml(), 'keep');
       if (kind === 'map') {
         if (!T.maps) await loadMaps();
         const n = findNode(path);
-        if (!n) { T.open = 'top'; return renderView({ mode: 'restore' }); }
+        if (!n) return openPath('party');
         return renderMap(n, o);
       }
-      if (path === 'quests.md') return setView('tv-md', termMd(questsMd()), o.mode, o.anchor);
       if (path === 'factions.md') return setView('tv-md', termMd(factionsMd()), o.mode, o.anchor);
       if (kind === 'char') {
         const p = playerForPath(path);
-        if (!p) { T.open = 'top'; return renderView({ mode: 'restore' }); }
+        if (!p) return openPath('party');
         if (T.cache[path] == null) setView('tv-md', statHtml(p) + '<div class="tm-empty">loading…</div>', o.mode);
         const md = await source(path, o.force);
         if (seq !== renderSeq) return;
@@ -489,16 +489,6 @@
   });
 
   // ── generated files ────────────────────────────────────────────────────
-  function questsMd() {
-    const q = T.quests || [];
-    if (!q.length) return '# Quests\n\nNo quests yet.';
-    const groups = {};
-    q.forEach(x => { const s = String(x.status || 'open').toLowerCase(); (groups[s] = groups[s] || []).push(x); });
-    const order = ['active', 'open', 'pending', 'paused', 'done', 'complete', 'completed', 'failed'];
-    const rank = k => { const r = order.indexOf(k); return r < 0 ? 50 : r; };
-    return '# Quests\n\n' + Object.keys(groups).sort((a, b) => rank(a) - rank(b)).map(k =>
-      `## ${k.charAt(0).toUpperCase() + k.slice(1)}\n\n` + groups[k].map(x => `- ${x.name || x.title || ''}`).join('\n')).join('\n\n');
-  }
   function factionsMd() {
     const f = T.factions || [];
     if (!f.length) return '# Factions\n\nNo factions yet.';
@@ -506,7 +496,7 @@
     return '# Factions\n\n| Faction | Standing |\n|---|---|\n' + f.map(x => `| ${cell(x.name)} | ${cell(x.standing || x.status)} |`).join('\n');
   }
 
-  // ── top ────────────────────────────────────────────────────────────────
+  // ── party ──────────────────────────────────────────────────────────────
   function hpBar(hp, n) {
     hp = hp || {};
     const cur = +hp.current || 0, max = +hp.max || 0, temp = +hp.temp || 0;
@@ -546,7 +536,7 @@
     Object.keys(ps).forEach(k => { if (!seen.has(k)) list.push({ key: k, name: k }); });
     return { combat, to, list };
   }
-  function topHtml() {
+  function partyHtml() {
     const ps = players();
     const keys = Object.keys(ps);
     const wt = T.wt || {};
@@ -557,7 +547,7 @@
     const xp = lead && lead.xp && lead.xp.current != null ? `  <span class="tt-k">XP</span> ${esc(lead.xp.current)}${lead.xp.next ? '/' + esc(lead.xp.next) : ''}` : '';
     const round = combat ? `  <span class="tt-k">round</span> ${esc(to.round != null ? to.round : 1)}` : '';
     const curName = combat && to.current ? to.current : '';
-    const l1 = `<b>top</b> - ${esc(wt.time || '--:--')}  ${esc(wt.date || '')}${xp}${round}`;
+    const l1 = `<b>party</b> - ${esc(wt.time || '--:--')}  ${esc(wt.date || '')}${xp}${round}`;
     const l2 = `<span class="tt-k">Party:</span> ${keys.length}  ·  ${combat ? `in combat${curName ? `, <b>${esc(firstName(curName))}</b>'s turn` : ''}` : 'no combat'}`;
     const l3 = wt.season ? `<span class="tt-season">Season: ${esc(wt.season)}</span>` : '';
     const hdr = '<div class="tt-row tt-hdr"><span class="c-mark"> </span><span class="c-name">NAME</span><span class="c-lv">LV</span>'
@@ -585,9 +575,53 @@
     }).join('');
     const empty = keys.length ? '' : '<div class="tm-empty">No party yet: stats arrive with the first sync.</div>';
     return `<div class="tt-line tt-l1">${l1}</div><div class="tt-line">${l2}</div><div class="tt-line">${l3}</div>`
-      + `<div class="tt-rows">${hdr}${rows}</div>${empty}`
-      + '<div class="tt-help">[Enter] open sheet  [j/k] move  [Tab] next pane  [i] prompt</div>';
+      + `<div class="tt-rows"><div class="tt-grid">${hdr}${rows}</div></div>${empty}`
+      + '<div class="tt-help">[Enter] open sheet  [j/k] move  [Space] scroll  [Tab] next pane  [i] prompt</div>'
+      + questCardsHtml();
   }
+
+  // Quest cards under the party table (stats `quests`: name, status).
+  // Threats and active quests first, then open ones in the given order;
+  // resolved and failed fold under "resolved (n)", remembered per browser.
+  const Q_DONE = ['resolved', 'failed', 'done', 'complete', 'completed'];
+  const qStatus = q => String(q.status || 'open').trim().toLowerCase().split(/[\s(]/)[0] || 'open';
+  function questCard(q) {
+    const st = qStatus(q);
+    const cls = ['threat', 'active', 'open', 'resolved', 'failed'].includes(st) ? st : (Q_DONE.includes(st) ? 'resolved' : 'open');
+    const name = String(q.name || q.title || '—').trim();
+    // "Title: the rest" → a title line and a body, when the title is short.
+    const m = /^(.{3,70}?):\s+(.+)$/s.exec(name);
+    const head = m ? m[1] : name, body = m ? m[2] : '';
+    const note = q.note || q.notes || '';
+    return `<div class="tq-card tq-${cls}"><div class="tq-top"><span class="tq-st">${esc(st)}</span>`
+      + `<span class="tq-name">${esc(head)}</span></div>`
+      + (body ? `<div class="tq-body">${esc(body)}</div>` : '')
+      + (note ? `<div class="tq-body tq-note">${esc(note)}</div>` : '')
+      + '</div>';
+  }
+  function questCardsHtml() {
+    const q = T.quests || [];
+    const rank = x => ({ threat: 0, active: 1 })[qStatus(x)] ?? 2;
+    const live = q.map((x, i) => [x, i]).filter(x => !Q_DONE.includes(qStatus(x[0])))
+      .sort((a, b) => (rank(a[0]) - rank(b[0])) || a[1] - b[1]).map(x => x[0]);
+    const done = q.filter(x => Q_DONE.includes(qStatus(x)));
+    const counts = {};
+    live.forEach(x => { const s = qStatus(x); counts[s] = (counts[s] || 0) + 1; });
+    const sum = Object.keys(counts).map(k => `${counts[k]} ${k}`).concat(done.length ? [`${done.length} resolved`] : []).join(' · ');
+    let html = `<div class="tq-h"><span class="tm-hash">## </span>quests${sum ? ` <span class="c-dim">${esc(sum)}</span>` : ''}</div>`;
+    if (!q.length) return html + '<div class="tm-empty">No quests yet.</div>';
+    if (live.length) html += `<div class="tq-grid">${live.map(questCard).join('')}</div>`;
+    if (done.length) {
+      html += `<details class="tq-done"${T.questsDoneOpen ? ' open' : ''}><summary>resolved (${done.length})</summary>`
+        + `<div class="tq-grid">${done.map(questCard).join('')}</div></details>`;
+    }
+    return html;
+  }
+  viewBody.addEventListener('toggle', e => {
+    if (!e.target.matches || !e.target.matches('details.tq-done')) return;
+    T.questsDoneOpen = e.target.open;
+    store.set('term-quests-done', e.target.open ? '1' : '0');
+  }, true);
 
   // character stat block (live numbers), shown above the character file
   function statHtml(name) {
@@ -772,8 +806,8 @@
     if (prev) {
       const old = new Set(prev.map(m => m.path));
       const fresh = maps.filter(m => !old.has(m.path)).sort((a, b) => (b.mtime || 0) - (a.mtime || 0));
-      // A new map opens itself only over `top` or another map, never over a file being read.
-      if (fresh.length && (T.open === 'top' || kindOf(T.open) === 'map')) {
+      // A new map opens itself only over `party` or another map, never over a file being read.
+      if (fresh.length && (T.open === 'party' || kindOf(T.open) === 'map')) {
         const node = allNodes().find(n => n.map && n.map.path === fresh[0].path);
         if (node) { MV.fitted = true; return openPath(node.path); }
       }
@@ -804,7 +838,7 @@
     clearTimeout(statsTimer);
     statsTimer = setTimeout(() => {
       const k = kindOf(T.open);
-      if (k === 'top' || k === 'char' || T.open === 'quests.md' || T.open === 'factions.md') renderView({ mode: 'keep' });
+      if (k === 'party' || k === 'char' || T.open === 'factions.md') renderView({ mode: 'keep' });
     }, 250);
   }
 
@@ -1099,10 +1133,13 @@
   }
   function viewKey(e) {
     const k = kindOf(T.open);
-    if (k === 'top') {
+    if (k === 'party') {
       const n = (T.topList || []).length;
-      if (e.key === 'j' || e.key === 'ArrowDown') { moveRow(1, n); return true; }
-      if (e.key === 'k' || e.key === 'ArrowUp') { moveRow(-1, n); return true; }
+      const down = e.key === 'j' || e.key === 'ArrowDown', up = e.key === 'k' || e.key === 'ArrowUp';
+      // Past the last row, j scrolls on to the quest cards; k scrolls back before moving rows.
+      if (down && T.rowSel < n - 1 && viewBody.scrollTop < 4) { moveRow(1, n); return true; }
+      if (up && viewBody.scrollTop < 4) { moveRow(-1, n); return true; }
+      if (down || up) return scrollBox(viewBody, e);
       if (e.key === 'g') { moveRow(-n, n); return true; }
       if (e.key === 'G') { moveRow(n, n); return true; }
       if (e.key === 'Enter' || e.key === 'l') {
@@ -1189,7 +1226,7 @@
   // ── start ──────────────────────────────────────────────────────────────
   T.playerKeys = Object.keys(players()).join('\n');
   buildTree();
-  if (!kindOf(T.open) || (kindOf(T.open) === 'char' && !playerForPath(T.open) && T.playerKeys)) T.open = 'top';
+  if (!kindOf(T.open) || (kindOf(T.open) === 'char' && !playerForPath(T.open) && T.playerKeys)) T.open = 'party';
   renderTree();
   renderPrompt();
   renderStatus();
