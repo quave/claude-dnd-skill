@@ -17,6 +17,8 @@ A local fork of [neuralinitiative/claude-dnd-skill](https://github.com/neuralini
 | `Merge upstream v2.7.0` | One conflict, in `tts.py` (see below) |
 | `layer 5` | `display-patch/assemblyai-tts.patch` (AssemblyAI TTS), applied after the merge with no offsets |
 | `fix: layer 5 lock file …` | `encoding=` on the usage lock file; the encoding scan exempts `opener.open` |
+| `feat(display): terminal skin …`, `feat(terminal): rename top to party …` | The terminal skin ([spec](docs/pale-tithe/terminal-skin.md)) |
+| `Merge upstream main (v2.7.0+2 …)` | 2026-12-11, upstream `main` at `2d05100` (no new tag): opt-in companion subagents (`agents/companion.md`, `SKILL-companions.md`, `templates/companion.md`, SKILL.md +12 lines) and a CI action bump. No conflicts, no display code; tests 396 passed, 4 skipped. |
 
 `data/dnd5e_srd_2024.json` is a build output (`scripts/build_srd.py`) that upstream does not track. It is copied in from the old install and ignored through `.git/info/exclude`.
 
