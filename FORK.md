@@ -19,18 +19,29 @@ A local fork of [neuralinitiative/claude-dnd-skill](https://github.com/neuralini
 | `fix: layer 5 lock file …` | `encoding=` on the usage lock file; the encoding scan exempts `opener.open` |
 | `feat(display): terminal skin …`, `feat(terminal): rename top to party …` | The terminal skin ([spec](docs/pale-tithe/terminal-skin.md)) |
 | `Merge upstream main (v2.7.0+2 …)` | 2026-12-11, upstream `main` at `2d05100` (no new tag): opt-in companion subagents (`agents/companion.md`, `SKILL-companions.md`, `templates/companion.md`, SKILL.md +12 lines) and a CI action bump. No conflicts, no display code; tests 396 passed, 4 skipped. |
+| `Merge upstream v2.9.0 into pale-tithe` | 2026-12-17. v2.9.0 holds the reviewed versions of nine fork features (#93, #95–#97, #99, #100, #103, #105, #107): upstream's code won and the fork's copies were dropped (see below). Tests 503 passed, 4 skipped, 26 failed, all 26 in four new upstream test files that cannot run against fork code (below). |
 
 `data/dnd5e_srd_2024.json` is a build output (`scripts/build_srd.py`) that upstream does not track. It is copied in from the old install and ignored through `.git/info/exclude`.
 
 ### Decisions in the v2.7.0 merge
 - **TTS clip cache:** both sides added one. The fork keeps its own (covers Kokoro, the Gemini model fallback and AssemblyAI; it lives in `<runtime>/tts-cache` and was already filled). Upstream's Gemini-only `cache_dir/cache_key/cache_get/cache_put` block was dropped, because it reused the name `cache_get` with a different signature. `tests/test_tts_cache.py` is rewritten for the fork's API, with the same promises plus Kokoro cases.
-- **Layer 4 stays:** upstream 2.7.0 still filters lines matching `Professional\b|Sonnet|…`, which once ate a real DM line. `tests/test_display_text.py::test_escape_residue_is_still_dropped` is skipped with that reason.
+- **Layer 4 stays** (until v2.9.0, which dropped it): upstream 2.7.0 still filters lines matching `Professional\b|Sonnet|…`, which once ate a real DM line. `tests/test_display_text.py::test_escape_residue_is_still_dropped` is skipped with that reason.
+
+### Decisions in the v2.9.0 merge
+- **Upstream won:** `autorun_wait.py` (#96), `--remove-player` in `push_stats.py` and `/stats` (#107), the sheet's name-then-slug lookup (#97), and in `index.html` the narration-block finish (#95), speed unit (#97), type-speed memory (#105), clock icon (#99) and the Obsidian markdown renderer (#103). Layer 4's `return False` in `_is_chrome()` is gone, because #93 narrowed the filter, and `test_escape_residue_is_still_dropped` runs again.
+- **Fork kept:** all of `tts.py` (backends, model list, cache, `_to_l16_24k`), with one change: the Gemini key now goes in an unredirected `x-goog-api-key` header, as in #100. `_ttsPlayBlock`'s overlap guard still returns `false` for the Auto Narrate queue. The journal panel's IIFE moved below `_escHtml`, so upstream's markdown tests can slice the renderer.
+- **The 26 failing tests** are new upstream files that slice `index.html` or load `tts.py` and trip on fork code:
+  - `test_tts_key_header` (3) and one `test_tts_wav_response` test pass with `DND_TTS_BACKEND=gemini`; the default backend here is Kokoro.
+  - The other 4 `test_tts_wav_response` tests call `_as_pcm`. The fork's `_to_l16_24k` does that job, but resamples where `_as_pcm` refuses.
+  - `test_character_sheet` speed (4): `openSheet` calls the fork's `_fillSheet`, which is outside the slice. They pass when the slice includes it.
+  - `test_narration_block_finish` (10): the slice needs `_ttsVoiceLists`. With a stub, 9 pass; the tenth expects "later block wins", where the fork's Auto Narrate queues.
+- **Upstream bug seen in v2.9.0 (#107):** in `/stats`, `_effect_end` reuses the name `removed`, so ending an effect broadcasts `players_removed: [<effect>]`. The page ignores it (no card has that name), but it is worth an upstream fix.
 
 ## Tests
 ```sh
 cd ~/proj/claude-dnd-skill
 uv run --no-project --python /opt/homebrew/bin/python3 --with pytest --with flask --with flask-cors --with pyyaml \
-  python -m pytest tests/ -q                       # 2026-12-10: 396 passed, 4 skipped
+  python -m pytest tests/ -q                       # 2026-12-17 (v2.9.0 merge): 503 passed, 4 skipped, 26 known failures
 # layer 5's own tests still live in the campaign repo; point them here:
 DND_DISPLAY_DIR=$PWD/skills/dnd/display uv run --no-project --python /opt/homebrew/bin/python3 \
   --with pytest --with flask --with flask-cors --with pyyaml python -B -m pytest -p no:cacheprovider \
