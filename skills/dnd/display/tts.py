@@ -373,10 +373,14 @@ def _call_model(model: str, key: str, text: str, voice: str, timeout: float) -> 
     req = urllib.request.Request(
         f"{_GEMINI_BASE}{model}:generateContent",
         data=json.dumps(body).encode("utf-8"),
-        # header instead of ?key= so the key never lands in URLs/tracebacks
-        headers={"Content-Type": "application/json", "x-goog-api-key": key},
+        headers={"Content-Type": "application/json"},
         method="POST",
     )
+    # The key goes in a header, not in the URL as ?key=: URLs are written to
+    # proxy and server access logs and show up in error reports, while
+    # request headers normally are not logged. Unredirected, because urllib
+    # copies ordinary headers to wherever a 30x redirect points.
+    req.add_unredirected_header("x-goog-api-key", key)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             if resp.status != 200:

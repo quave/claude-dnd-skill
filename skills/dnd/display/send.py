@@ -73,10 +73,10 @@ for _stream in (sys.stdin, sys.stdout):
 _DISPLAY_DIR = os.path.dirname(os.path.abspath(__file__))
 if _DISPLAY_DIR not in sys.path:
     sys.path.insert(0, _DISPLAY_DIR)
-from runtime_paths import rt          # writable runtime dir (update-safe)
+from runtime_paths import rt, display_port   # runtime dir (update-safe); DND_DISPLAY_PORT
 _SCHEME_FILE = os.path.join(_DISPLAY_DIR, ".scheme")   # launch marker → code dir
 _SCHEME = open(_SCHEME_FILE, encoding="utf-8").read().strip() if os.path.exists(_SCHEME_FILE) else "http"
-BASE_URL    = f"{_SCHEME}://localhost:5001"
+BASE_URL    = f"{_SCHEME}://localhost:{display_port()}"
 FLASK_URL   = f"{BASE_URL}/chunk"
 STATS_URL   = f"{BASE_URL}/stats"
 HEALTH_URL  = f"{BASE_URL}/health"
@@ -105,6 +105,39 @@ def _read_token() -> str:
         return open(TOKEN_FILE, encoding="utf-8").read().strip()
     except FileNotFoundError:
         return ""
+
+
+def _read_stdin_body(wait: float) -> str:
+    """The text body on stdin, without blocking on a stdin that never ends.
+
+    A terminal has no body. A pipe, heredoc or redirected file reaches EOF, so
+    it is read in full. Anything else (Claude Code's Bash tool hands scripts a
+    socket that is never closed) is read only for what arrives: up to `wait`
+    seconds for the first bytes, then until EOF or a quiet `wait`. A bare
+    `--xp-award` returns at once instead of hanging the turn.
+    """
+    import select
+    import stat
+
+    try:
+        if sys.stdin.isatty():
+            return ""
+        fd = sys.stdin.fileno()
+        mode = os.fstat(fd).st_mode
+    except (OSError, ValueError, AttributeError):
+        return ""
+    if stat.S_ISFIFO(mode) or stat.S_ISREG(mode):
+        return sys.stdin.read()
+    chunks: list[bytes] = []
+    try:
+        while select.select([fd], [], [], wait)[0]:
+            data = os.read(fd, 65536)
+            if not data:
+                break
+            chunks.append(data)
+    except (OSError, ValueError):
+        pass  # select() on a non-socket handle fails on Windows: no body
+    return b"".join(chunks).decode(sys.stdin.encoding or "utf-8", errors="replace")
 
 
 def _endpoint_label(url: str) -> str:
@@ -435,10 +468,13 @@ def main() -> None:
         help='Optional DC; displayed informationally on the phone.')
     parser.add_argument("--wait", action="store_true",
         help='With --dice-request: block until every prescribed character has rolled '
-             '(polls /dice-request/<id>). Exits non-zero on timeout.')
-    parser.add_argument("--wait-timeout", type=int, default=120, metavar="SECONDS",
-        help='Timeout for --wait (default 120s). On timeout, prints still-pending '
-             'characters to stderr and exits 2.')
+             '(polls /dice-request/<id>), printing one JSON line per roll on stdout '
+             'after the request id. Exits 2 when a roll is missing.')
+    # 100 s, not 120: an agent's shell tool commonly stops a command at 120 s,
+    # and a wait killed there never gets to cancel its request.
+    parser.add_argument("--wait-timeout", type=int, default=100, metavar="SECONDS",
+        help='Timeout for --wait (default 100s). On timeout, prints still-pending '
+             'characters to stderr, cancels the request and exits 2.')
 
     # ── Stat-change flags (Option B — bundled with narration) ─────────────────
     parser.add_argument("--stat-hp", action="append", metavar="NAME:CUR:MAX",
@@ -473,10 +509,10 @@ def main() -> None:
 
     # Two categories of flags drive whether to read stdin:
     #   1. Content flags (--player/--npc/--dice/--tutor/--action): body REQUIRED.
-    #      Always read stdin — script will abort below if the body is empty.
+    #      The script aborts below if no body arrives.
     #   2. Everything else (plain narration, stat-only, award-only, award+body):
-    #      body OPTIONAL. Read stdin when piped (heredoc/pipe), skip when an
-    #      interactive TTY to avoid blocking on an unattended call.
+    #      body OPTIONAL. A heredoc or pipe is read; a terminal, or a stdin
+    #      that never closes with nothing on it, is not (_read_stdin_body).
     #
     # Award flags (--inspiration-*/--xp-*/--milestone-*) fall into category 2:
     # reading piped stdin under the isatty() gate lets bundled narration flow
@@ -527,7 +563,17 @@ def main() -> None:
                 poll_headers = {"X-DND-Token": _token} if _token else {}
                 deadline = time.time() + max(1, args.wait_timeout)
                 last_pending: list = list(pending)
+                got: list = []   # rolls already written to stdout
+
+                def _print_new(results: list) -> None:
+                    # One JSON object per roll on stdout, after the request id,
+                    # as each arrives: rolls made before a timeout still count.
+                    for result in results[len(got):]:
+                        print(json.dumps(result, ensure_ascii=False), flush=True)
+                        got.append(result)
+
                 print(f"send.py: waiting for rolls from: {', '.join(pending)}", file=sys.stderr)
+                ended = False
                 while time.time() < deadline:
                     try:
                         sreq = urllib.request.Request(status_url, headers=poll_headers, method="GET")
@@ -537,18 +583,40 @@ def main() -> None:
                         print(f"send.py: poll error ({e}) — retrying", file=sys.stderr)
                         time.sleep(1.0)
                         continue
+                    _print_new(st.get("results") or [])
                     if st.get("complete"):
-                        print(f"send.py: all rolls received.", file=sys.stderr)
+                        ended = True
                         break
                     remaining = st.get("pending") or []
                     if remaining != last_pending:
                         print(f"send.py: still waiting on: {', '.join(remaining)}", file=sys.stderr)
                         last_pending = list(remaining)
                     time.sleep(0.5)
-                else:
-                    print(f"send.py: timeout after {args.wait_timeout}s — still pending: "
-                          f"{', '.join(last_pending)}", file=sys.stderr)
+                outcome = ""
+                if not ended:
+                    # Cancel the request: the phone's pad and the display's
+                    # "Waiting on…" badge clear, and a roll made after this no
+                    # longer answers a request the DM has stopped waiting for.
+                    # The display answers with the rolls the request got, so
+                    # one that landed after the last poll still counts.
+                    try:
+                        dreq = urllib.request.Request(status_url, headers=poll_headers, method="DELETE")
+                        d = urllib.request.urlopen(dreq, timeout=TIMEOUT, context=_SSL_CTX)
+                        _print_new(json.loads(d.read().decode("utf-8") or "{}").get("results") or [])
+                        outcome = "; request cancelled"
+                    except Exception as e:
+                        outcome = f"; cancelling the request failed: {e}"
+                # A request cancelled elsewhere, or lost when the display
+                # restarted, also reads as complete: only every roll in hand
+                # is a success.
+                rolled = {str(r.get("character", "")).lower() for r in got}
+                missing = [c for c in pending if c.lower() not in rolled]
+                if missing:
+                    why = ("the request ended (cancelled elsewhere, or the display restarted)" if ended
+                           else f"timeout after {args.wait_timeout}s")
+                    print(f"send.py: {why} — no roll from: {', '.join(missing)}{outcome}", file=sys.stderr)
                     sys.exit(2)
+                print(f"send.py: all rolls received.", file=sys.stderr)
 
         # If no other action requested, exit clean (don't fall through to stdin read).
         _other = (args.player or args.npc or args.dice or args.tutor or args.action
@@ -559,10 +627,9 @@ def main() -> None:
             return
 
     _has_content_flag = bool(args.player or args.npc or args.dice or args.tutor or args.action)
-    if _has_content_flag:
-        text = sys.stdin.read()
-    else:
-        text = "" if sys.stdin.isatty() else sys.stdin.read()
+    # A content flag waits longer for its body; a missing one then aborts
+    # below with a message instead of hanging (#88).
+    text = _read_stdin_body(2.0 if _has_content_flag else 0.2)
     token = _read_token()
 
     # ── Inspiration award/spend ──────────────────────────────────────────────

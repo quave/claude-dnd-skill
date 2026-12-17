@@ -54,8 +54,6 @@ class ShortReplyTests(unittest.TestCase):
         for word in ("不。", "Да.", "No."):
             self.assertIn(word, cleaned)
 
-    @unittest.skip("fork (pale-tithe) layer 4: _is_chrome() returns False, so no line is ever "
-                   "dropped; its model regex once ate a real DM line containing 'professional'")
     def test_escape_residue_is_still_dropped(self):
         for line in ("0m", "[0m", ";;", "x.", "─", "42"):
             self.assertTrue(self.m._is_chrome(line), line)
