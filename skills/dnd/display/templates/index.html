@@ -92,6 +92,12 @@
 <link rel="icon" type="image/png" sizes="32x32"  href="/icons/app_icon_32.png">
 <link rel="apple-touch-icon" sizes="180x180"      href="/icons/app_icon_180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/icons/app_icon_192.png">
+<style id="spell-level-mark">
+  /* The level pushed with a sheet spell: a quieter suffix in the tag's own colour, every skin. */
+  .sm-spell-tag .sm-spell-lvl { font-size: 0.85em; opacity: 0.6; }
+  /* Vellum (no data-skin): IM Fell's old-style "2nd" reads as "and"; Cinzel, its label face, has lining figures. */
+  :root:not([data-skin]) .sm-spell-tag .sm-spell-lvl { font-family: 'Cinzel', serif; font-size: 0.75em; }
+</style>
 <style>
   /* IM Fell English draws U+0022 and U+0027 with the outline of a CLOSING
      curly quote, so a straight quote in narration ("Halt," he said) rendered
@@ -1266,14 +1272,6 @@
     font-family: 'Cinzel', serif; font-size: 7.5px; letter-spacing: 2px;
     text-transform: uppercase; color: rgba(180,140,60,0.35); margin-bottom: 6px;
   }
-  .sb-faction-item {
-    display: flex; justify-content: space-between; align-items: baseline;
-    gap: 6px; padding: 2px 0;
-  }
-  .sb-faction-name {
-    font-size: 9px; color: rgba(200,185,150,0.6);
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1;
-  }
   .sb-faction-standing {
     font-family: 'Cinzel', serif; font-size: 7.5px;
     letter-spacing: 0.5px; text-transform: uppercase; white-space: nowrap;
@@ -1294,14 +1292,6 @@
   .sb-quests-header {
     font-family: 'Cinzel', serif; font-size: 7.5px; letter-spacing: 2px;
     text-transform: uppercase; color: rgba(180,140,60,0.35); margin-bottom: 6px;
-  }
-  .sb-quest-item {
-    display: flex; justify-content: space-between; align-items: baseline;
-    gap: 6px; padding: 2px 0;
-  }
-  .sb-quest-name {
-    font-size: 9px; color: rgba(200,185,150,0.6);
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1;
   }
   .sb-quest-status {
     font-family: 'Cinzel', serif; font-size: 7.5px;
@@ -2376,6 +2366,7 @@
     text-align: center;
     padding: 8px 0;
   }
+  /* Markdown from _renderMarkdown, in the Sheet and the Notes panes alike. */
   body.input-only :is(#cp-body, #np-body, #ns-body) { width: 100%; }
   body.input-only :is(#cp-body, #np-body, #ns-body) h1 {
     color: #f4e2a8;
@@ -2439,10 +2430,14 @@
   body.input-only :is(#cp-body, #np-body, #ns-body) tr:nth-child(even) td { background: rgba(255,255,255,0.02); }
   /* Numbered lists and quotes from _renderMarkdown. The bullet glyph above is
      for <ul> items; an <ol> item shows its number instead. */
-  body.input-only #cp-body ol { padding-left: 22px; margin: 4px 0 10px; }
-  body.input-only #cp-body ol > li { padding-left: 2px; }
-  body.input-only #cp-body ol > li::before { content: none; }
-  body.input-only #cp-body blockquote {
+  body.input-only #cp-body ol,
+  body.input-only #np-body ol { padding-left: 22px; margin: 4px 0 10px; }
+  body.input-only #cp-body ol > li,
+  body.input-only #np-body ol > li { padding-left: 2px; }
+  body.input-only #cp-body ol > li::before,
+  body.input-only #np-body ol > li::before { content: none; }
+  body.input-only #cp-body blockquote,
+  body.input-only #np-body blockquote {
     margin: 8px 0 12px;
     padding: 6px 12px;
     border-left: 3px solid rgba(180,140,60,0.55);
@@ -2577,6 +2572,35 @@
     padding: 14px 16px;
   }
   #dice-pad #dp-roll:disabled { opacity: 0.5; }
+  #dice-pad #dp-hold-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    opacity: 0.8;
+  }
+  /* Rolls held for the next message, as chips above the Move box. */
+  #held-rolls { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
+  #held-rolls:empty { display: none; }
+  #held-rolls .held-roll {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px 2px 2px 8px;
+    border: 1px solid rgba(180,140,60,0.45);
+    border-radius: 10px;
+    font: 400 12px/1.4 ui-monospace, monospace;
+    color: #d8c694;
+  }
+  #held-rolls .held-roll button {
+    background: none;
+    border: none;
+    color: inherit;
+    font-size: 14px;
+    line-height: 1;
+    padding: 2px 6px;
+    cursor: pointer;
+  }
 
   /* Slot-machine reel */
   #dp-reel-wrap {
@@ -2988,6 +3012,7 @@
   }
   :root[data-theme="light"] .staged-char { color: rgba(70, 50, 18, 0.9); }
   :root[data-theme="light"] .staged-text { color: rgba(40, 28, 14, 0.85); }
+  :root[data-theme="light"] #held-rolls .held-roll { color: rgba(70, 50, 18, 0.9); border-color: rgba(140, 95, 20, 0.5); }
 
   /* Action buttons — dark plate + cream text for affordance against parchment */
   :root[data-theme="light"] #stage-btn,
@@ -3752,11 +3777,6 @@
   :root[data-skin="editorial"] body:not(.input-only) .sb-quests-header{
     font-family:'Syne',sans-serif; font-weight:800; font-size:9px; letter-spacing:.24em; text-transform:uppercase;
     color:var(--e-accent); opacity:1; margin-bottom:9px; }
-  :root[data-skin="editorial"] body:not(.input-only) .sb-faction-item,
-  :root[data-skin="editorial"] body:not(.input-only) .sb-quest-item{ padding:4px 0; }
-  :root[data-skin="editorial"] body:not(.input-only) .sb-faction-name,
-  :root[data-skin="editorial"] body:not(.input-only) .sb-quest-name{
-    font-family:'Newsreader',serif; font-size:13px; color:var(--e-on-strong); opacity:.82; }
   :root[data-skin="editorial"] body:not(.input-only) .sb-faction-standing,
   :root[data-skin="editorial"] body:not(.input-only) .sb-quest-status{
     font-family:'Syne',sans-serif; font-weight:700; font-size:8.5px; letter-spacing:.1em; }
@@ -3899,14 +3919,280 @@
   :root[data-skin="editorial"] body.input-only .dp-tab{
     box-sizing:border-box; min-height:0; height:26px; padding:0 14px; font-size:12px; line-height:1; }
 </style>
-<style id="desktop-sidebars-font-1-5x">
-  /* Local patch: on the desktop/TV view, text in the left party sidebar and the
-     right settings column (with the world clock) is 1.5x the original font size.
-     Font sizes only: widths, spacing and layout are unchanged. */
+<style id="journal-notes-tab">
+  /* Notes tab (phone only): the phone's own character's notes, laid out like
+     the Sheet pane, whose markdown styles it shares. Every other tab section
+     hides while it is open; the shared TV screen never shows it. */
+  #notes-pane { display: none; }
+  body.input-only #input-body[data-active-tab="notes"] [data-tab-section]:not([data-tab-section="notes"]) {
+    display: none !important;
+  }
+  body.input-only #input-body[data-active-tab="notes"] #notes-pane {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    padding: 12px 14px 24px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    color: #d8c694;
+    font: 400 14px/1.5 ui-monospace, monospace;
+  }
+  body.input-only #np-status {
+    color: rgba(180,140,60,0.5);
+    font-style: italic;
+    text-align: center;
+    padding: 8px 0;
+  }
+  body.input-only #np-status:empty { display: none; }
+  /* Four tabs share the bar. It stops short of the fixed ⚙ button
+     (#phone-settings: 42px wide, 10px from the edge) so no label sits under
+     it, and a tab may shrink below its label rather than push the bar off
+     the screen. */
+  body.input-only #dp-tabs { padding-right: calc(env(safe-area-inset-right) + 42px); }
+  body.input-only .dp-tab { min-width: 0; }
+  /* Editorial's Syne capitals are wide: size them to the screen so all four
+     fit from a 360px phone up. */
+  :root[data-skin="editorial"] body.input-only .dp-tab {
+    flex: 1 1 auto;
+    padding-left: 4px;
+    padding-right: 4px;
+    font-size: min(13px, 3.1vw);
+    letter-spacing: .06em;
+  }
+</style>
+<style id="fq-cards">
+  /* Quests and factions as cards in the party sidebar, built by _fqQuestsHtml
+     and _fqFactionsHtml. The whole text wraps (the old rows cut it off with an
+     ellipsis); the left rule and the badge carry the status or stance colour.
+     The badge reuses .sb-quest-status / .sb-faction-standing for its colour. */
+  .fq-list { display: flex; flex-direction: column; gap: 5px; }
+  .fq-card {
+    --fq-c: rgba(200,185,150,0.30);
+    display: block; overflow: hidden;
+    padding: 5px 7px 5px 9px; border-radius: 4px; font-size: 10.5px; line-height: 1.35;
+    background: rgba(180,140,60,0.05);
+    border: 1px solid rgba(180,140,60,0.12); border-left: 3px solid var(--fq-c);
+  }
+  .fq-card .fq-name { color: rgba(220,205,170,0.82); overflow-wrap: anywhere; }
+  .fq-faction .fq-name { font-weight: 600; }
+  /* A faction's stance is one short word: its badge floats beside the name. */
+  .fq-card .fq-badge {
+    float: right; margin: 1px 0 3px 8px; padding: 0 5px; font-size: 7.5px; line-height: 1.5;
+    border: 1px solid currentColor; border-radius: 3px;
+    white-space: nowrap; max-width: 55%; overflow: hidden; text-overflow: ellipsis;
+  }
+  /* A quest's status may be longer, so its badge sits on its own line above. */
+  .fq-quest .fq-badge { float: none; display: inline-block; margin: 0 0 3px; max-width: 100%; }
+  .fq-quest .fq-name { display: block; }
+  .fq-card .fq-note {
+    display: block; clear: right; margin-top: 2px; font-size: 9.5px;
+    font-style: italic; line-height: 1.3; color: rgba(200,185,150,0.55);
+  }
+  .fq-active    { --fq-c: rgba(180,140,60,0.75); }
+  .fq-threat    { --fq-c: rgba(220,60,60,0.85); background: rgba(220,60,60,0.07); }
+  .fq-resolved,
+  .fq-failed    { opacity: 0.6; }
+  .fq-resolved  { --fq-c: rgba(80,200,130,0.60); }
+  .fq-failed    { --fq-c: rgba(200,100,80,0.50); }
+  .fq-allied    { --fq-c: rgba(80,200,130,0.80); }
+  .fq-friendly  { --fq-c: rgba(80,200,130,0.55); }
+  .fq-neutral   { --fq-c: rgba(180,140,60,0.60); }
+  .fq-unfriendly,
+  .fq-suspicious{ --fq-c: rgba(220,120,50,0.70); }
+  .fq-hostile   { --fq-c: rgba(220,60,60,0.85); background: rgba(220,60,60,0.06); }
+  details.fq-done { margin-top: 2px; }
+  details.fq-done > summary {
+    cursor: pointer; list-style: none; padding: 3px 0;
+    font-family: 'Cinzel', serif; font-size: 8px; letter-spacing: 1.5px; text-transform: uppercase;
+    color: rgba(200,185,150,0.45); -webkit-tap-highlight-color: transparent;
+  }
+  details.fq-done > summary::-webkit-details-marker { display: none; }
+  details.fq-done > summary::before { content: '▸ '; }
+  details.fq-done[open] > summary::before { content: '▾ '; }
+  details.fq-done > .fq-card + .fq-card { margin-top: 5px; }
+
+  /* Editorial: flat cards on the rail's hairlines and ink, in both themes. */
+  :root[data-skin="editorial"] .fq-card {
+    background: transparent; border-color: var(--e-hair-strong); border-left-color: var(--fq-c); border-radius: 2px; }
+  :root[data-skin="editorial"] .fq-threat,
+  :root[data-skin="editorial"] .fq-hostile { background: rgba(220,60,60,0.07); }
+  :root[data-skin="editorial"] body:not(.input-only) .fq-card .fq-name {
+    color: var(--e-on-strong); font-family: 'Newsreader', serif; font-size: 11.5px; }
+  /* Syne runs wide: an unboxed, smaller label (the rail's own style) keeps a
+     faction's name and stance on one line. */
+  :root[data-skin="editorial"] body:not(.input-only) .fq-faction .fq-name { font-weight: 500; }
+  :root[data-skin="editorial"] body:not(.input-only) .fq-card .fq-badge {
+    border: 0; padding: 0; font-size: 7.5px; letter-spacing: .08em; }
+  :root[data-skin="editorial"] .fq-card .fq-note,
+  :root[data-skin="editorial"] details.fq-done > summary { color: var(--e-on-strong); opacity: .6; }
+  :root[data-skin="editorial"] .fq-card .fq-note { font-family: 'Newsreader', serif; font-size: 11px; }
+  :root[data-skin="editorial"] details.fq-done > summary { font-family: 'Syne', sans-serif; font-weight: 700; letter-spacing: .14em; }
+</style>
+<style id="phone-story-feed">
+  /* Phone view: the Move tab shows the story above the action box. The phone
+     init moves #text-scroll into #input-body as a Move section, so the feed
+     hides with the rest of Move on the other tabs. It takes the free height
+     and scrolls on its own; the action box keeps its natural height. */
+  body.input-only #input-body[data-active-tab="move"] #text-scroll {
+    position: static;
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 10px 14px 16px;
+  }
+  /* Jumps, not glides: a tab switch (a dice request opens Roll by itself)
+     cuts a glide off half-way, and the feed then took the reader for one who
+     had scrolled back and reopened above the newest line. */
+  body.input-only #text-scroll { scroll-behavior: auto; }
+  /* The action box grows with the move, up to 30% of the screen; a browser
+     without field-sizing keeps it at its two-line minimum and scrolls it. */
+  body.input-only #input-body[data-active-tab="move"] #player-input-text {
+    flex: 0 0 auto;
+    field-sizing: content;
+    min-height: 64px;
+    max-height: 30dvh;
+  }
+  /* "New ↓" sits centred over the bottom of the feed: a fixed height and a
+     negative top margin let it overlap the feed's last 40px and take no
+     space, wherever the action box ends up. The top margin is those 40px
+     plus #input-body's 9px gap; the margins add up to minus the pill's
+     32px and the second 9px gap it brings, so the next section stays one
+     gap below the feed. */
+  body.input-only #input-body #new-content-pill {
+    position: relative;
+    left: auto;
+    bottom: auto;
+    flex: 0 0 auto;
+    align-self: center;
+    box-sizing: border-box;
+    height: 32px;
+    margin: -49px 0 8px;
+    transform: translateY(8px);
+  }
+  body.input-only #input-body #new-content-pill.visible { transform: none; }
+  /* Editorial's narration ink is made for its reading canvas, not for the
+     phone's dark chrome: in its light theme both are near-black. */
+  :root[data-skin="editorial"] body.input-only #text-scroll { background: var(--e-canvas); }
+</style>
+<style id="desktop-layout">
+  /* Full display (TV / desktop) layout: the narration in a column of reading
+     width between the party sidebar and the corner column, and larger side
+     text. The phone view (body.input-only) is untouched. The --dl-* geometry
+     is measured by _deskLayoutInit(); the fallbacks are the stock sizes. */
+
+  /* ── World clock: the time of day under the date ── */
+  #wc-time {
+    font-family: 'Cinzel', serif; font-size: 9px; letter-spacing: 1.5px;
+    color: rgba(220, 185, 100, 0.8); line-height: 1.5; margin-top: 1px;
+  }
+  #wc-time:first-letter { text-transform: uppercase; }
+  #wc-time:empty { display: none; }
+  :root[data-theme="light"] #wc-time { color: rgba(110, 75, 20, 0.9); }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme]) #wc-time { color: rgba(110, 75, 20, 0.9); }
+  }
+  :root[data-skin="editorial"] #wc-time {
+    font-family: 'Syne', sans-serif; font-weight: 700; font-size: 10px; letter-spacing: .12em;
+    text-transform: uppercase; color: var(--e-ink); line-height: 1.6; }
+  /* A long date, time or season line wraps instead of widening the clock,
+     whose left edge sets the narration's right edge. All three are free text. */
+  body:not(.input-only) #world-clock #wc-date,
+  body:not(.input-only) #world-clock #wc-time,
+  body:not(.input-only) #world-clock #wc-sub { max-width: 22em; margin-left: auto; }
+
+  /* ── Narration box: its own scrolling area under the scene title, between
+     the party sidebar and the corner column, so nothing scrolls under
+     either. Lines fade out at its top and bottom edges instead of being cut;
+     that replaces the screen-wide #bottom-fade. ── */
+  :root { --dl-fade: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 20px), transparent 100%); }
+  body:not(.input-only) #bottom-fade { display: none; }
+  :root:not([data-skin="editorial"]) body:not(.input-only) #scene-indicator {
+    top: 30px;
+    left: calc(var(--dl-left, 224px) + (100vw - var(--dl-left, 224px) - var(--dl-right, 340px)) / 2);
+    transition: opacity 0.8s ease, left 0.4s ease;
+  }
+  :root:not([data-skin="editorial"]) body:not(.input-only) #text-scroll,
+  :root:not([data-skin="editorial"]) body:not(.input-only) #text-scroll.sidebar-hidden,
+  :root:not([data-skin="editorial"]) body:not(.input-only) #text-scroll.controls-hidden {
+    inset: auto;
+    top: 54px; bottom: 18px;
+    left: var(--dl-left, 224px); right: var(--dl-right, 340px);
+    padding: 6px 0 32px;
+    -webkit-mask-image: var(--dl-fade); mask-image: var(--dl-fade);
+    transition: left 0.4s ease, right 0.4s ease;
+  }
+  /* Reading measure: 27em holds about 60-65 characters a line, inside the
+     45-75 typography guides recommend (the old 820px held about 95). In em,
+     so it grows with the Text Size control. */
+  :root:not([data-skin="editorial"]) body:not(.input-only) #text-content { max-width: 27em; }
+  /* The party sidebar takes the width the narrower column frees up. */
+  :root:not([data-skin="editorial"]) body:not(.input-only) #sidebar { width: var(--dl-sb-w, 210px); }
+  :root:not([data-skin="editorial"]) body:not(.input-only) #sidebar.hidden { transform: translateX(-100%); }
+  /* The party-input panel and the "New" pill sit on the column's axis. The
+     panel keeps 300px, enough for its tabs and text box, on a narrow screen
+     such as an upright tablet, where the gap between the columns is less. */
+  :root:not([data-skin="editorial"]) body:not(.input-only) #input-panel {
+    left: calc(var(--dl-left, 224px) + (100vw - var(--dl-left, 224px) - var(--dl-right, 340px)) / 2);
+    bottom: 40px;
+    width: min(540px, max(300px, calc(100vw - var(--dl-left, 224px) - var(--dl-right, 340px) - 48px)));
+    transition: border-color 0.2s ease, left 0.4s ease;
+  }
+  :root:not([data-skin="editorial"]) body:not(.input-only) #text-scroll ~ #new-content-pill {
+    left: calc(var(--dl-left, 224px) + (100vw - var(--dl-left, 224px) - var(--dl-right, 340px)) / 2);
+    bottom: calc(var(--dl-ip-h, 40px) + 40px);
+  }
+
+  /* ── Corner column: clock, then the Phone button, then settings, spaced
+     evenly from their measured heights (the clock grows with its text). ── */
+  :root:not([data-skin="editorial"]) body:not(.input-only) #world-clock { top: 30px; right: 32px; }
+  :root:not([data-skin="editorial"]) body:not(.input-only) #wc-icon { margin-bottom: 6px; }
+  :root:not([data-skin="editorial"]) body:not(.input-only) #ruleset-badge { margin-top: 8px; }
+  :root:not([data-skin="editorial"]) body:not(.input-only) #phone-mode-btn { top: calc(var(--dl-wc-bottom, 84px) + 12px); right: 32px; }
+  :root:not([data-skin="editorial"]) body:not(.input-only) #audio-controls { top: var(--dl-ac-top, 138px); right: 32px; }
+
+  /* ── Light theme: the box itself is the parchment page. On #text-content
+     the card padded the text narrower than in the dark theme. ── */
+  :root[data-theme="light"]:not([data-skin="editorial"]) body:not(.input-only) #text-scroll {
+    background: radial-gradient(ellipse at 50% 0%, rgba(255,245,220,0.96), rgba(245,232,200,0.9) 70%, rgba(238,224,188,0.86));
+    border-radius: 2px; padding-left: 24px; padding-right: 24px;
+  }
+  :root[data-theme="light"]:not([data-skin="editorial"]) body:not(.input-only) #text-content {
+    background: none; border: 0; box-shadow: none; padding: 0;
+  }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme]):not([data-skin="editorial"]) body:not(.input-only) #text-scroll {
+      background: radial-gradient(ellipse at 50% 0%, rgba(255,245,220,0.96), rgba(245,232,200,0.9) 70%, rgba(238,224,188,0.86));
+      border-radius: 2px; padding-left: 24px; padding-right: 24px;
+    }
+    :root:not([data-theme]):not([data-skin="editorial"]) body:not(.input-only) #text-content {
+      background: none; border: 0; box-shadow: none; padding: 0;
+    }
+  }
+
+  /* ── Editorial: the same box and measure, between its party rail and the
+     clock / launcher rail (it filled the whole width before). ── */
+  :root[data-skin="editorial"] body:not(.input-only) #scene-indicator {
+    top: 30px;
+    left: calc(var(--dl-left, 252px) + (100vw - var(--dl-left, 252px) - var(--dl-right, 132px)) / 2); }
+  :root[data-skin="editorial"] body:not(.input-only) #text-scroll,
+  :root[data-skin="editorial"] body:not(.input-only) #text-scroll.sidebar-hidden,
+  :root[data-skin="editorial"] body:not(.input-only) #text-scroll.controls-hidden {
+    inset: auto; top: 58px; bottom: 18px;
+    left: var(--dl-left, 252px); right: var(--dl-right, 132px);
+    padding: 6px 0 32px;
+    -webkit-mask-image: var(--dl-fade); mask-image: var(--dl-fade);
+    transition: left 0.4s ease, right 0.4s ease; }
+  :root[data-skin="editorial"] body:not(.input-only) #text-content { max-width: 27em; margin: 0 auto; }
+  :root[data-skin="editorial"] body:not(.input-only) #sidebar { width: var(--dl-sb-w, 210px); }
+  :root[data-skin="editorial"] body:not(.input-only) #sidebar.hidden { transform: translateX(-100%); }
+  :root[data-skin="editorial"] body:not(.input-only) #text-scroll ~ #new-content-pill {
+    left: calc(var(--dl-left, 252px) + (100vw - var(--dl-left, 252px) - var(--dl-right, 132px)) / 2); }
+
+  /* ── Sidebar, clock and settings text at 1.5x, readable across the room.
+     Font sizes only; from 1100px wide, where the sidebar has room. ── */
   @media (min-width: 1100px) {
     body:not(.input-only) #sidebar-toggle { font-size: 13.5px; }
     body:not(.input-only) #sidebar .sb-name { font-size: 18px; }
-    /* Editorial's Syne 800 is much wider than Cinzel: at 18px a long name runs under the class icon. */
+    /* Editorial's display face is much wider: at 18px a long name runs under the class icon. */
     :root[data-skin="editorial"] body:not(.input-only) #sidebar .sb-name { font-size: 14px; }
     body:not(.input-only) #sidebar .sb-identity { font-size: 15px; }
     body:not(.input-only) #sidebar .sb-label { font-size: 12px; }
@@ -3933,6 +4219,8 @@
     body:not(.input-only) #sidebar .sb-turn-item.sb-turn-current::before { font-size: 10.5px; }
     body:not(.input-only) #world-clock #wc-icon { font-size: 24px; }
     body:not(.input-only) #world-clock #wc-date { font-size: 13.5px; }
+    body:not(.input-only) #world-clock #wc-time { font-size: 13.5px; }
+    :root[data-skin="editorial"] body:not(.input-only) #world-clock #wc-time { font-size: 12px; }
     body:not(.input-only) #world-clock #wc-sub { font-size: 12px; }
     body:not(.input-only) #world-clock #ruleset-badge { font-size: 12px; }
     body:not(.input-only) #audio-controls .audio-label { font-size: 11.25px; }
@@ -3940,231 +4228,7 @@
     body:not(.input-only) #audio-controls .narrate-label { font-size: 11.25px; }
     body:not(.input-only) #audio-controls .theme-label { font-size: 11.25px; }
     body:not(.input-only) #audio-controls .ts-btn { font-size: 18px; }
-    /* the bigger clock text reaches the Phone button: move it and the settings column down */
-    body:not(.input-only) #phone-mode-btn { top: 140px !important; }
-    body:not(.input-only) #audio-controls { top: 176px; }
   }
-</style>
-<style id="fq-cards">
-  /* Local patch: Factions / Quests as multi-line cards (TV sidebar + phone
-     Sheet). Rendered by _fqQuestsHtml/_fqFactionsHtml. Text wraps; the badge
-     floats top-right; a left rule carries the status/stance colour. */
-  .fq-list { display: flex; flex-direction: column; gap: 5px; }
-  .fq-card {
-    --fq-c: rgba(200,185,150,0.30);
-    display: block; position: relative; overflow: hidden;
-    padding: 5px 7px 5px 9px; border-radius: 4px; font-size: 11px; line-height: 1.35;
-    background: rgba(180,140,60,0.05);
-    border: 1px solid rgba(180,140,60,0.12); border-left: 3px solid var(--fq-c);
-  }
-  .fq-card .fq-name {
-    display: inline; white-space: normal; overflow: visible; text-overflow: clip;
-    line-height: 1.35; overflow-wrap: anywhere;
-  }
-  .fq-faction .fq-name { font-weight: 600; }
-  .fq-card .fq-badge {
-    float: right; margin: 1px 0 3px 8px; padding: 0 5px;
-    border: 1px solid currentColor; border-radius: 3px; line-height: 1.5;
-    white-space: nowrap; max-width: 55%; overflow: hidden; text-overflow: ellipsis;
-  }
-  .fq-card .fq-note {
-    display: block; clear: right; margin-top: 2px;
-    font-style: italic; line-height: 1.3; color: rgba(200,185,150,0.55);
-  }
-  .fq-active    { --fq-c: rgba(180,140,60,0.75); }
-  .fq-threat    { --fq-c: rgba(220,60,60,0.85); background: rgba(220,60,60,0.07); }
-  .fq-resolved,
-  .fq-failed    { opacity: 0.6; }
-  .fq-resolved  { --fq-c: rgba(80,200,130,0.60); }
-  .fq-failed    { --fq-c: rgba(200,100,80,0.50); }
-  .fq-allied    { --fq-c: rgba(80,200,130,0.80); }
-  .fq-friendly  { --fq-c: rgba(80,200,130,0.55); }
-  .fq-neutral   { --fq-c: rgba(180,140,60,0.60); }
-  .fq-unfriendly,
-  .fq-suspicious{ --fq-c: rgba(220,120,50,0.70); }
-  .fq-hostile   { --fq-c: rgba(220,60,60,0.85); background: rgba(220,60,60,0.06); }
-  details.fq-done { margin-top: 2px; }
-  details.fq-done > summary {
-    cursor: pointer; list-style: none; padding: 3px 0;
-    font-family: 'Cinzel', serif; font-size: 8px; letter-spacing: 1.5px; text-transform: uppercase;
-    color: rgba(200,185,150,0.45); -webkit-tap-highlight-color: transparent;
-  }
-  details.fq-done > summary::-webkit-details-marker { display: none; }
-  details.fq-done > summary::before { content: '▸ '; }
-  details.fq-done[open] > summary::before { content: '▾ '; }
-  details.fq-done > .fq-card + .fq-card { margin-top: 5px; }
-
-  /* TV / full-display sidebar: narrow column, so a quest's badge sits on its
-     own line above the full-width name (faction names are short: badge floats). */
-  body:not(.input-only) #sidebar .fq-quest .fq-badge { float: none; display: inline-block; margin: 0 0 3px; max-width: 100%; }
-  body:not(.input-only) #sidebar .fq-quest .fq-name { display: block; }
-  body:not(.input-only) #sidebar .fq-card { font-size: 10.5px; line-height: 1.35; }
-  body:not(.input-only) #sidebar .fq-card .fq-name { font-size: 10.5px; color: rgba(220,205,170,0.82); }
-  body:not(.input-only) #sidebar .fq-card .fq-note { font-size: 9.5px; }
-  body:not(.input-only) #sidebar .fq-card .fq-badge { font-size: 7.5px; }
-  @media (min-width: 1100px) {
-    body:not(.input-only) #sidebar .fq-card { font-size: 13.5px; }
-    body:not(.input-only) #sidebar .fq-card .fq-name { font-size: 13.5px; }
-    body:not(.input-only) #sidebar .fq-card .fq-note { font-size: 12px; }
-    body:not(.input-only) #sidebar .fq-card .fq-badge { font-size: 9.5px; }
-    body:not(.input-only) #sidebar details.fq-done > summary { font-size: 10.5px; }
-  }
-
-  /* Phone Sheet tab (#cp-live): readable on a 390px screen. */
-  #cp-live .fq-list { gap: 7px; }
-  #cp-live .fq-card { padding: 8px 10px 8px 11px; border-radius: 6px; font-size: 14px; line-height: 1.35; }
-  #cp-live .fq-card .fq-name { font-size: 14px; color: #e4d3a4; }
-  #cp-live .fq-card .fq-note { font-size: 12.5px; color: rgba(216,198,148,0.62); }
-  #cp-live .fq-card .fq-badge { font: 700 10.5px/1.6 ui-monospace, monospace; letter-spacing: 0.05em; }
-  #cp-live details.fq-done > summary { font: 700 11px/1.3 ui-monospace, monospace; letter-spacing: 0.08em; padding: 6px 0 2px; }
-
-  /* Editorial skin: flat cards on the skin's hairlines/inks, both themes. */
-  :root[data-skin="editorial"] .fq-card {
-    background: transparent; border-color: var(--e-hair); border-left-color: var(--fq-c); border-radius: 2px; }
-  :root[data-skin="editorial"] body:not(.input-only) #sidebar .fq-card { border-color: var(--e-hair-strong); border-left-color: var(--fq-c); }
-  :root[data-skin="editorial"] .fq-threat,
-  :root[data-skin="editorial"] .fq-hostile { background: rgba(220,60,60,0.07); }
-  :root[data-skin="editorial"] body:not(.input-only) #sidebar .fq-card .fq-name { color: var(--e-on-strong); font-family: 'Newsreader', serif; }
-  :root[data-skin="editorial"] body:not(.input-only) #sidebar .fq-card .fq-note,
-  :root[data-skin="editorial"] body:not(.input-only) #sidebar details.fq-done > summary { color: var(--e-on-strong); opacity: .6; }
-  /* The phone input panel is --e-strong in both editorial themes. */
-  :root[data-skin="editorial"] #cp-live .fq-card { border-color: var(--e-hair-strong); border-left-color: var(--fq-c); }
-  :root[data-skin="editorial"] #cp-live .fq-card .fq-name { color: var(--e-on-strong); font-family: 'Newsreader', serif; font-size: 15px; }
-  :root[data-skin="editorial"] #cp-live .fq-card .fq-note,
-  :root[data-skin="editorial"] #cp-live details.fq-done > summary { color: var(--e-on-strong); opacity: .6; }
-
-  /* Default skin, light theme: the phone input panel turns parchment. */
-  :root[data-theme="light"]:not([data-skin="editorial"]) #cp-live .fq-card { background: rgba(255,250,235,0.55); border-color: rgba(140,95,20,0.25); border-left-color: var(--fq-c); }
-  :root[data-theme="light"]:not([data-skin="editorial"]) #cp-live .fq-card .fq-name { color: rgb(45,32,14); }
-  :root[data-theme="light"]:not([data-skin="editorial"]) #cp-live .fq-card .fq-note,
-  :root[data-theme="light"]:not([data-skin="editorial"]) #cp-live details.fq-done > summary { color: rgba(80,55,20,0.75); }
-  :root[data-theme="light"]:not([data-skin="editorial"]) #cp-live .fq-threat,
-  :root[data-theme="light"]:not([data-skin="editorial"]) #cp-live .fq-hostile { background: rgba(220,60,60,0.08); }
-  :root[data-theme="light"]:not([data-skin="editorial"]) #cp-live .fq-badge { filter: brightness(0.7) saturate(1.3); }
-  :root[data-theme="light"]:not([data-skin="editorial"]) #cp-live .cl-head { color: rgb(125,80,15); border-bottom-color: rgba(140,95,20,0.35); }
-  @media (prefers-color-scheme: light) {
-    :root:not([data-theme]):not([data-skin="editorial"]) #cp-live .fq-card { background: rgba(255,250,235,0.55); border-color: rgba(140,95,20,0.25); border-left-color: var(--fq-c); }
-    :root:not([data-theme]):not([data-skin="editorial"]) #cp-live .fq-card .fq-name { color: rgb(45,32,14); }
-    :root:not([data-theme]):not([data-skin="editorial"]) #cp-live .fq-card .fq-note,
-    :root:not([data-theme]):not([data-skin="editorial"]) #cp-live details.fq-done > summary { color: rgba(80,55,20,0.75); }
-    :root:not([data-theme]):not([data-skin="editorial"]) #cp-live .fq-threat,
-    :root:not([data-theme]):not([data-skin="editorial"]) #cp-live .fq-hostile { background: rgba(220,60,60,0.08); }
-    :root:not([data-theme]):not([data-skin="editorial"]) #cp-live .fq-badge { filter: brightness(0.7) saturate(1.3); }
-    :root:not([data-theme]):not([data-skin="editorial"]) #cp-live .cl-head { color: rgb(125,80,15); border-bottom-color: rgba(140,95,20,0.35); }
-  }
-  :root[data-skin="editorial"] .fq-card .fq-badge { font-family: 'Syne', sans-serif; font-weight: 700; letter-spacing: .08em; }
-</style>
-<style id="desktop-layout">
-  /* Local patch: full-display (vellum skin) layout. The narration log is its own
-     borderless scrolling area under the scene title, between the party sidebar
-     and the corner column, so nothing slides under the title or the toggles.
-     Geometry vars (--dl-*) are measured by _deskLayoutInit(). */
-  :root:not([data-skin="editorial"]) body:not(.input-only) #scene-indicator {
-    top: 30px;
-    left: calc(var(--dl-left, 224px) + (100vw - var(--dl-left, 224px) - var(--dl-right, 340px)) / 2);
-    transition: opacity 0.8s ease, left 0.4s ease;
-  }
-  :root:not([data-skin="editorial"]) body:not(.input-only) #text-scroll,
-  :root:not([data-skin="editorial"]) body:not(.input-only) #text-scroll.sidebar-hidden,
-  :root:not([data-skin="editorial"]) body:not(.input-only) #text-scroll.controls-hidden {
-    inset: auto;
-    top: 54px; bottom: 18px;
-    left: var(--dl-left, 224px); right: var(--dl-right, 340px);
-    padding: 6px 0 32px;  /* bottom: _reserveInputSpace() clears the party-input panel inline */
-    background: none; border: 0; box-shadow: none;
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 20px), transparent 100%);
-            mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 20px), transparent 100%);
-    transition: left 0.4s ease, right 0.4s ease;
-  }
-  /* Reading measure: ~12 words per line. Measured on this campaign's narration
-     in IM Fell English: 27em = 540px at 20px holds 12.0 words/line on average
-     (800px held ~18). In em, so it follows the Text Size control. */
-  :root:not([data-skin="editorial"]) body:not(.input-only) #text-content { max-width: 27em; }
-  /* The party sidebar takes the width the narrower log frees up;
-     --dl-sb-w is computed by _deskLayoutInit() (never below the stock 210px). */
-  :root:not([data-skin="editorial"]) body:not(.input-only) #sidebar { width: var(--dl-sb-w, 210px); }
-  :root:not([data-skin="editorial"]) body:not(.input-only) #sidebar.hidden { transform: translateX(-100%); }
-  /* Fade the log's own bottom edge instead of the whole screen's. */
-  :root:not([data-skin="editorial"]) body:not(.input-only) #bottom-fade { display: none; }
-  :root:not([data-skin="editorial"]) body:not(.input-only) #text-scroll ~ #new-content-pill {
-    left: calc(var(--dl-left, 224px) + (100vw - var(--dl-left, 224px) - var(--dl-right, 340px)) / 2);
-    bottom: calc(var(--dl-ip-h, 40px) + 40px);
-  }
-  :root:not([data-skin="editorial"]) body:not(.input-only) #input-panel {
-    left: calc(var(--dl-left, 224px) + (100vw - var(--dl-left, 224px) - var(--dl-right, 340px)) / 2);
-    bottom: 40px;
-    width: min(540px, calc(100vw - var(--dl-left, 224px) - var(--dl-right, 340px) - 48px));
-    transition: border-color 0.2s ease, left 0.4s ease;
-  }
-
-  /* Corner column: clock → Phone → settings, evenly spaced from measured heights. */
-  :root:not([data-skin="editorial"]) body:not(.input-only) #world-clock { top: 30px; right: 32px; }
-  /* Both skins: a long season line wraps instead of widening the clock, whose
-     left edge sets the log's right edge (it squeezed the log, worst in Firefox). */
-  body:not(.input-only) #world-clock #wc-sub { max-width: 22em; margin-left: auto; }
-  :root:not([data-skin="editorial"]) body:not(.input-only) #wc-icon { margin-bottom: 6px; }
-  :root:not([data-skin="editorial"]) body:not(.input-only) #wc-time {
-    font-family: 'Cinzel', serif; font-size: 9px; letter-spacing: 1.5px;
-    color: rgba(220, 185, 100, 0.8); line-height: 1.5; margin-top: 1px;
-  }
-  :root:not([data-skin="editorial"]) body:not(.input-only) #wc-time:first-letter { text-transform: uppercase; }
-  :root:not([data-skin="editorial"]) body:not(.input-only) #wc-time:empty { display: none; }
-  :root:not([data-skin="editorial"]) body:not(.input-only) #ruleset-badge { margin-top: 8px; }
-  :root:not([data-skin="editorial"]) body:not(.input-only) #phone-mode-btn { top: calc(var(--dl-wc-bottom, 84px) + 12px) !important; right: 32px; }
-  :root:not([data-skin="editorial"]) body:not(.input-only) #audio-controls { top: var(--dl-ac-top, 138px) !important; right: 32px; }
-  @media (min-width: 1100px) {
-    :root:not([data-skin="editorial"]) body:not(.input-only) #wc-time { font-size: 13.5px; }
-  }
-
-  /* Light theme: the scroll area itself is the parchment page (no border; the
-     card moves off #text-content so it no longer scrolls away). */
-  :root[data-theme="light"]:not([data-skin="editorial"]) body:not(.input-only) #text-scroll {
-    background: radial-gradient(ellipse at 50% 0%, rgba(255,245,220,0.96), rgba(245,232,200,0.9) 70%, rgba(238,224,188,0.86));
-    border: 0; box-shadow: none; border-radius: 2px;
-    padding-left: 24px; padding-right: 24px;
-  }
-  :root[data-theme="light"]:not([data-skin="editorial"]) body:not(.input-only) #text-content {
-    background: none; border: 0; box-shadow: none; padding: 0;
-  }
-  :root[data-theme="light"]:not([data-skin="editorial"]) body:not(.input-only) #wc-time { color: rgba(110, 75, 20, 0.9); }
-  @media (prefers-color-scheme: light) {
-    :root:not([data-theme]):not([data-skin="editorial"]) body:not(.input-only) #text-scroll {
-      background: radial-gradient(ellipse at 50% 0%, rgba(255,245,220,0.96), rgba(245,232,200,0.9) 70%, rgba(238,224,188,0.86));
-      border: 0; box-shadow: none; border-radius: 2px;
-      padding-left: 24px; padding-right: 24px;
-    }
-    :root:not([data-theme]):not([data-skin="editorial"]) body:not(.input-only) #text-content {
-      background: none; border: 0; box-shadow: none; padding: 0;
-    }
-    :root:not([data-theme]):not([data-skin="editorial"]) body:not(.input-only) #wc-time { color: rgba(110, 75, 20, 0.9); }
-  }
-
-  /* Editorial skin: same borderless scrolling log. */
-  :root[data-skin="editorial"] #wc-time {
-    font-family: 'Syne', sans-serif; font-weight: 700; font-size: 10px; letter-spacing: .12em;
-    text-transform: uppercase; color: var(--e-ink); line-height: 1.6; }
-  :root[data-skin="editorial"] body:not(.input-only) #wc-time:empty { display: none; }
-  @media (min-width: 1100px) { :root[data-skin="editorial"] body:not(.input-only) #world-clock #wc-time { font-size: 12px; } }
-  :root[data-skin="editorial"] body:not(.input-only) #scene-indicator {
-    top: 30px;
-    left: calc(var(--dl-left, 252px) + (100vw - var(--dl-left, 252px) - var(--dl-right, 132px)) / 2); }
-  :root[data-skin="editorial"] body:not(.input-only) #text-scroll,
-  :root[data-skin="editorial"] body:not(.input-only) #text-scroll.sidebar-hidden,
-  :root[data-skin="editorial"] body:not(.input-only) #text-scroll.controls-hidden {
-    inset: auto; top: 58px; bottom: 18px;
-    left: var(--dl-left, 252px); right: var(--dl-right, 132px);
-    padding: 6px 0 32px;
-    border: 0;
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 20px), transparent 100%);
-            mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 20px), transparent 100%);
-    transition: left 0.4s ease, right 0.4s ease; }
-  :root[data-skin="editorial"] body:not(.input-only) #bottom-fade { display: none; }
-  /* Same reading measure and sidebar width as vellum (see above). */
-  :root[data-skin="editorial"] body:not(.input-only) #text-content { max-width: 27em; margin: 0 auto; }
-  :root[data-skin="editorial"] body:not(.input-only) #sidebar { width: var(--dl-sb-w, 210px); }
-  :root[data-skin="editorial"] body:not(.input-only) #ruleset-badge.rs-2024 { background: transparent; box-shadow: none; border-color: var(--e-accent); color: var(--e-accent); }
-  :root[data-skin="editorial"] body:not(.input-only) #text-scroll ~ #new-content-pill {
-    left: calc(var(--dl-left, 252px) + (100vw - var(--dl-left, 252px) - var(--dl-right, 132px)) / 2); }
 </style>
 </head>
 <body>
@@ -4367,6 +4431,7 @@
     <div id="char-tabs" data-tab-section="move">
       <button class="char-tab active" data-char="Everybody">Everybody</button>
     </div>
+    <div id="held-rolls" data-tab-section="move"></div>
     <textarea id="player-input-text" rows="2" placeholder="Enter action or dialogue…" maxlength="5000"
               data-tab-section="move"></textarea>
     <div id="input-footer" data-tab-section="move">
@@ -4407,6 +4472,9 @@
       <div class="dp-row">
         <input id="dp-label" type="text" maxlength="60" placeholder="Label (e.g. Stealth) — optional"
                autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false">
+      </div>
+      <div class="dp-row">
+        <label id="dp-hold-row"><input id="dp-hold" type="checkbox" checked> Send with my next message</label>
       </div>
       <div class="dp-row">
         <button id="dp-roll">Roll</button>
@@ -5079,6 +5147,11 @@ let currentCursor   = null;
 let _currentInlineEl = null;  // tracks open <em>/<strong> during typewriter
 let lastChunkTime   = Date.now();
 let idleTimer       = null;
+let _typeTimer      = null;   // the typewriter's next tick
+// Ids of the narration lines in the block being typed (or still queued for
+// it): not offered yet, as the block gets its play bar only when finished.
+let _feedTypingIds  = [];
+let _feedHeldNpcIds = [];     // NPC lines waiting for the typewriter, oldest first
 
 // ── Markdown segment parser ───────────────────────────────────────────────────
 // Converts a text string into typed queue items for the typewriter.
@@ -5205,6 +5278,7 @@ function _mdParse(text) {
 
 // Auto-scroll: only follow if the user hasn't scrolled up
 let userScrolledUp = false;
+let _movePlace = 0;   // phone: the feed's scroll position when the player last left Move
 const _newPill = document.getElementById('new-content-pill');
 function _showNewPill() { if (_newPill) _newPill.classList.add('visible'); }
 function _hideNewPill() { if (_newPill) _newPill.classList.remove('visible'); }
@@ -5222,7 +5296,8 @@ if (_newPill) {
   });
 }
 
-let charDelay = 36;      // ms per character while typing (mutable — see speed toggle)
+const DEFAULT_CHAR_DELAY = 36;   // ms per character: the Normal Type Speed
+let charDelay = DEFAULT_CHAR_DELAY;   // ms per character while typing (mutable — see speed toggle)
 const IDLE_GAP   = 1800; // ms silence before starting a new block
 
 function getOrCreateBlock() {
@@ -5286,7 +5361,7 @@ function typeNextChar() {
   if (currentCursor) currentCursor.classList.add('typing-cursor');
 
   scrollToBottom();
-  setTimeout(typeNextChar, charDelay);
+  _typeTimer = setTimeout(typeNextChar, charDelay);
 }
 
 function startTyping() {
@@ -5447,6 +5522,7 @@ function flushNewBlock() {
   if (currentEl) {
     _addBlockBadge(currentEl);
     _addTtsBar(currentEl);
+    _feedTypingIds = [];
     const div = document.createElement('div');
     div.className = 'divider';
     div.textContent = '✦';
@@ -5504,6 +5580,7 @@ function _flushForBlock() {
   if (currentEl) {
     _addBlockBadge(currentEl);
     _addTtsBar(currentEl);
+    _feedTypingIds = [];
   }
   currentEl = null;
   clearTimeout(idleTimer);
@@ -5550,7 +5627,11 @@ function _schedulePendingFlush() {
     // typewriter that never drains means a dice result the table is waiting
     // on never appears at all, which is worse than the snap it replaced.
     const waited = _pendingSince ? (Date.now() - _pendingSince) : 0;
-    if (_typewriterActive() && waited < PENDING_BLOCK_MAX) {
+    // Sized for the default typing delay. A slower typewriter (the phone's
+    // 72 ms) waits as much longer, so the valve lets it type as much
+    // narration as the default before giving up on it.
+    const maxWait = PENDING_BLOCK_MAX * Math.max(1, charDelay / DEFAULT_CHAR_DELAY);
+    if (_typewriterActive() && waited < maxWait) {
       _pendingTimer = setTimeout(tick, PENDING_BLOCK_GAP);   // re-arm
       return;
     }
@@ -5656,6 +5737,7 @@ function renderNPCBlock(name, text, isReplay) {
 
 function _renderNPCBlockNow(name, text, isReplay) {
   _flushForBlock();
+  if (!isReplay) _feedHeldNpcIds.shift();   // held blocks are released in order
 
   const block = document.createElement('div');
   block.className = 'npc-block';
@@ -5898,13 +5980,18 @@ function renderXpBlock(xpData) {
 }
 
 // ── Replay batch (reconnect / session resume) ─────────────────────────
-function renderReplayBatch(items) {
-  // Every (re)connect re-sends the recent history, so it REPLACES the feed.
-  // Appending would duplicate the transcript on each reconnect.
+// Returns the narration blocks (those with a play bar) of the logged items
+// `missedIf(item)` accepts, each tagged with its id: the ones to read aloud.
+// None when `missedIf` is null (a fresh page).
+function renderReplayBatch(items, missedIf) {
+  // Every (re)connect replays the recent history, so the replay REPLACES the
+  // feed. Appending it added another copy of the transcript per reconnect.
   _wipeFeedNow();
   flushNewBlock();
+  const starts = [];   // [index of the item's first block, item]
   items.forEach(item => {
     if (!item) return;
+    starts.push([textContent.children.length, item]);
     if (item.inspiration_award) {
       renderInspirationBlock(item.inspiration_award, item.reason || '');
       return;
@@ -5913,8 +6000,14 @@ function renderReplayBatch(items) {
       renderMilestoneBlock(item.milestone_award, item.label || 'Milestone', item.reason || '', true);
       return;
     }
+    if (item.milestone_spend) return;   // no feed block live either
     if (item.xp_award) {
       renderXpBlock(item.xp_award);
+      return;
+    }
+    if (item.effect_expired) {
+      const ev = item.effect_expired;
+      renderEffectExpiredBlock(ev.owner, ev.name, ev.was_concentration);
       return;
     }
     if (!item.text) return;
@@ -5942,15 +6035,34 @@ function renderReplayBatch(items) {
     }
   });
 
-  const div = document.createElement('div');
-  div.className = 'divider';
-  div.textContent = '✦';
-  textContent.appendChild(div);
+  const missed = [];
+  if (missedIf) {
+    const blocks = [...textContent.children];
+    starts.forEach(([at, item], i) => {
+      if (typeof item.id !== 'number' || !missedIf(item)) return;
+      const end = i + 1 < starts.length ? starts[i + 1][0] : blocks.length;
+      blocks.slice(at, end).forEach(b => {
+        if (!b.querySelector(':scope > .tts-bar')) return;
+        b.dataset.logId = item.id;
+        missed.push(b);
+      });
+    });
+  }
+
+  if (items.length) {   // an empty log replays nothing: no divider under nothing
+    const div = document.createElement('div');
+    div.className = 'divider';
+    div.textContent = '✦';
+    textContent.appendChild(div);
+  }
 
   scrollToBottom();
+  return missed;
 }
 
-// Synchronous wipe (no fade) of the feed and typewriter/pending state.
+// Empty the feed at once and stop the typewriter, so nothing from before
+// (a half-typed reveal, a block held back until it finished) carries on into
+// what replaces it.
 function _wipeFeedNow() {
   charQueue        = [];
   isTyping         = false;
@@ -5958,10 +6070,13 @@ function _wipeFeedNow() {
   currentCursor    = null;
   currentEl        = null;
   clearTimeout(idleTimer);
+  clearTimeout(_typeTimer);   // or its next tick starts a second loop on new text
   _pendingBlocks = [];
   _pendingSince  = 0;
-  if (_pendingTimer) { clearTimeout(_pendingTimer); _pendingTimer = null; }
+  _feedTypingIds = [];
+  _feedHeldNpcIds = [];
   textContent.innerHTML = '';
+  userScrolledUp = false;   // the old scroll position went with the old feed
 }
 
 function clearDisplay(then) {
@@ -6512,20 +6627,30 @@ function _fillSheet(name, content, isModal) {
   }
 
   // Spells
-  // A spell entry may be a plain string or an object {name, level?, desc?}.
-  // Either way it renders as a tag; an object's desc/level ride on the tag
-  // (data-spell-desc / data-spell-level) and show in the spell's SRD modal.
+  // A spell is a plain name, or an object {name, level?, desc?} for a spell
+  // the SRD lacks (homebrew) or one the DM wants described their own way.
   function _smSpellItem(s, cls) {
     const obj = (s && typeof s === 'object') ? s : null;
-    const name = obj ? String(obj.name || '') : String(s);
+    const name = obj ? String(obj.name || '') : s;
+    if (!name) return null;   // nothing to show or look up (a mistyped "name" key)
     const tag = document.createElement('span');
     tag.className = cls;
     tag.textContent = name;
-    tag.dataset.srdName = name.replace(/\s*\([^()]*\)\s*$/, '').trim() || name;
-    tag.dataset.srdCategory = 'spell';
+    tag.dataset.srdName = name; tag.dataset.srdCategory = 'spell';
+    // One reading of the level for the tag and the modal: a digit, '0' for a
+    // cantrip, from 2, "2", "2nd" or "cantrip"; '' when there is none to read.
+    const raw = obj && obj.level != null ? String(obj.level).trim() : '';
+    const n = /^cantrip/i.test(raw) ? 0 : parseInt(raw, 10);
+    const lvl = n >= 0 && n <= 9 ? String(n) : '';
     if (obj && obj.desc) {
       tag.dataset.spellDesc = String(obj.desc);
-      if (obj.level != null && obj.level !== '') tag.dataset.spellLevel = String(obj.level);
+      tag.dataset.spellLevel = lvl;
+    }
+    if (lvl && lvl !== '0') {   // cantrips already sit under their own label
+      const mark = document.createElement('span');
+      mark.className = 'sm-spell-lvl';
+      mark.textContent = ['', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'][+lvl];
+      tag.append(' ', mark);
     }
     return tag;
   }
@@ -6563,7 +6688,7 @@ function _fillSheet(name, content, isModal) {
       content.appendChild(lbl);
       const grid = document.createElement('div');
       grid.className = 'sm-spell-grid';
-      sp.cantrips.forEach(s => grid.appendChild(_smSpellItem(s, 'sm-spell-tag cantrip')));
+      grid.append(...sp.cantrips.map(s => _smSpellItem(s, 'sm-spell-tag cantrip')).filter(Boolean));
       content.appendChild(grid);
     }
     if (sp.prepared && sp.prepared.length) {
@@ -6573,7 +6698,7 @@ function _fillSheet(name, content, isModal) {
       content.appendChild(lbl);
       const grid = document.createElement('div');
       grid.className = 'sm-spell-grid';
-      sp.prepared.forEach(s => grid.appendChild(_smSpellItem(s, 'sm-spell-tag')));
+      grid.append(...sp.prepared.map(s => _smSpellItem(s, 'sm-spell-tag')).filter(Boolean));
       content.appendChild(grid);
     }
   }
@@ -6669,9 +6794,11 @@ document.getElementById('sheet-modal').addEventListener('click', e => {
 });
 
 // ── SRD lookup modal ──────────────────────────────────────────────────────────
-// custom (optional): {name, level, desc} from the character sheet. Shown below
-// the SRD text when the lookup finds the entry, or instead of the not-found notice.
+// custom (optional): {name, level, desc} pushed with a sheet spell. Its
+// description is shown as given, with no lookup.
+let _srdOpenSeq = 0;   // a lookup reply for an earlier open must not land on a later one
 function openSrdModal(name, category, level, custom) {
+  const seq = ++_srdOpenSeq;
   const modal = document.getElementById('srd-modal');
   const body  = document.getElementById('srd-body');
   const badge = document.getElementById('srd-category-badge');
@@ -6679,6 +6806,17 @@ function openSrdModal(name, category, level, custom) {
   body.innerHTML = '<div id="srd-loading">Looking up…</div>';
   modal.classList.add('open');
   document.getElementById('srd-panel').scrollTop = 0;
+
+  if (custom && custom.desc) {
+    const cl = custom.level;
+    const lvlTxt = !cl ? '' : (cl === '0' ? 'Cantrip' : 'Level ' + cl);
+    badge.textContent = 'spells';   // the badge an SRD spell gets
+    // Pushed text is data: escape it like the SRD text below.
+    body.innerHTML = `<div class="srd-title">${_esc(String(custom.name || name))}</div>`
+      + (lvlTxt ? `<div class="srd-meta">${_esc(lvlTxt)}</div>` : '')
+      + `<div class="srd-desc">${_esc(String(custom.desc))}</div>`;
+    return;
+  }
 
   const params = new URLSearchParams({ name });
   if (category) params.set('category', category);
@@ -6694,11 +6832,7 @@ function openSrdModal(name, category, level, custom) {
   fetch('/srd-lookup?' + params)
     .then(r => r.json())
     .then(data => {
-      if (!data.found && customHtml) {
-        badge.textContent = 'spell';
-        body.innerHTML = customHtml;
-        return;
-      }
+      if (seq !== _srdOpenSeq) return;
       if (!data.found) {
         // The label travels with the URL, because the destination is not always
         // the same reference and a link should say where it goes before it is
@@ -6750,7 +6884,7 @@ function openSrdModal(name, category, level, custom) {
       body.innerHTML = html;
     })
     .catch(() => {
-      if (customHtml) { badge.textContent = 'spell'; body.innerHTML = customHtml; return; }
+      if (seq !== _srdOpenSeq) return;
       body.innerHTML = '<div id="srd-not-found">Lookup unavailable — is the display running?</div>';
     });
 }
@@ -6787,7 +6921,7 @@ function _onSheetSrdClick(e) {
     if (m) level = parseInt(m[1]);
   }
   const custom = el.dataset.spellDesc
-    ? { name: el.textContent, level: el.dataset.spellLevel, desc: el.dataset.spellDesc }
+    ? { name: el.dataset.srdName, level: el.dataset.spellLevel, desc: el.dataset.spellDesc }
     : undefined;
   openSrdModal(el.dataset.srdName, el.dataset.srdCategory || '', level, custom);
 }
@@ -6970,12 +7104,12 @@ function updateStats(stats) {
   // Faction panel
   if ('factions' in stats) {
     const factPanel = document.getElementById('sb-factions');
-    const factions  = stats.factions || [];
-    factPanel.querySelectorAll('.sb-faction-item, .fq-list').forEach(el => el.remove());
-    if (factions.length) {
+    factPanel.querySelectorAll('.fq-list').forEach(el => el.remove());
+    const html = _fqFactionsHtml(stats.factions);
+    if (html) {
       const list = document.createElement('div');
       list.className = 'fq-list';
-      list.innerHTML = _fqFactionsHtml(factions);
+      list.innerHTML = html;
       factPanel.appendChild(list);
       factPanel.style.display = '';
     } else {
@@ -6986,12 +7120,17 @@ function updateStats(stats) {
   // Quest panel
   if ('quests' in stats) {
     const questPanel = document.getElementById('sb-quests');
-    const quests = stats.quests || [];
-    questPanel.querySelectorAll('.sb-quest-item, .fq-list').forEach(el => el.remove());
-    if (quests.length) {
+    // Every push rebuilds the list: carry the fold's open state across, read
+    // from the page so a click just before the push counts, and kept while a
+    // push has no finished quest to fold.
+    const fold = questPanel.querySelector('details.fq-done');
+    if (fold) _fqFoldOpen = fold.open;
+    questPanel.querySelectorAll('.fq-list').forEach(el => el.remove());
+    const html = _fqQuestsHtml(stats.quests, _fqFoldOpen);
+    if (html) {
       const list = document.createElement('div');
       list.className = 'fq-list';
-      list.innerHTML = _fqQuestsHtml(quests);
+      list.innerHTML = html;
       questPanel.appendChild(list);
       questPanel.style.display = '';
     } else {
@@ -7027,6 +7166,74 @@ function updateStats(stats) {
 }
 
 let _currentTurnOrder = null;
+let _fqFoldOpen = false;       // the sidebar's "Resolved (n)" fold, across pushes
+
+// ── Quest and faction cards (party sidebar) ──────────────────────────────────
+// One card per quest or faction; the text wraps instead of being cut off.
+// Threats come first, then active quests, then any other status, each in the
+// order pushed; resolved and failed quests fold under "Resolved (n)".
+// The builders return HTML strings so another panel can show the same cards;
+// the caller says whether the fold starts open.
+// A standing or status such as "Allied (owes the party a favour)" or "Resolved:
+// bell returned" splits into the value (badge and colour) and a note at the
+// first bracket, ; , : — – or spaced hyphen (so "Semi-hostile" stays whole).
+function _fqSplit(s) {
+  s = String(s || '').trim();
+  const m = s.match(/^(.+?)\s*(\(|[;,:—–]|\s-\s)\s*([\s\S]*)$/);
+  if (!m) return { head: s, note: '' };
+  let note = m[3];
+  if (m[2] === '(') {          // the bracket's own ")", wherever it closes, becomes a space
+    let depth = 1, i = 0;
+    for (; i < note.length && depth; i++) depth += note[i] === '(' ? 1 : note[i] === ')' ? -1 : 0;
+    if (!depth) note = note.slice(0, i - 1) + ' ' + note.slice(i);
+  }
+  return { head: m[1], note: note.replace(/\s+/g, ' ').trim() };
+}
+// The value's first word, lower-cased, picks the colour, the order and the fold.
+function _fqKey(head) { return (String(head).toLowerCase().match(/^\p{L}+/u) || [''])[0]; }
+function _fqStatus(q) { return _fqKey(_fqSplit(q.status).head); }
+function _fqQuestCard(q) {
+  const sp = _fqSplit(q.status);
+  const s = _fqKey(sp.head);
+  const cls = ['active', 'threat', 'resolved', 'failed'].includes(s) ? s : 'unknown';
+  const note = [sp.note, q.note].filter(Boolean).join(' · ');
+  return `<div class="fq-card fq-quest fq-${cls}">`
+       + `<span class="fq-badge sb-quest-status ${cls}">${_escHtml(sp.head || '—')}</span>`
+       + `<span class="fq-name">${_escHtml(q.name || '—')}</span>`
+       + (note ? `<span class="fq-note">${_escHtml(note)}</span>` : '')
+       + `</div>`;
+}
+// /stats stores quests as sent, so skip anything that isn't a plain object.
+function _fqItems(a) {
+  return (Array.isArray(a) ? a : []).filter(x => x && typeof x === 'object' && !Array.isArray(x));
+}
+function _fqQuestsHtml(quests, resolvedOpen) {
+  quests = _fqItems(quests);
+  const rank = q => ({ threat: 0, active: 1 })[_fqStatus(q)] ?? 2;
+  const isDone = q => ['resolved', 'failed'].includes(_fqStatus(q));
+  const done = quests.filter(isDone);
+  // Array sort is stable, so equal ranks keep the pushed order.
+  let html = quests.filter(q => !isDone(q)).sort((a, b) => rank(a) - rank(b))
+                   .map(_fqQuestCard).join('');
+  if (done.length) {
+    html += `<details class="fq-done"${resolvedOpen ? ' open' : ''}>`
+          + `<summary>Resolved (${done.length})</summary>`
+          + done.map(_fqQuestCard).join('') + `</details>`;
+  }
+  return html;
+}
+function _fqFactionCard(f) {
+  const sp = _fqSplit(f.standing);
+  const s = _fqKey(sp.head);
+  const cls = ['allied', 'friendly', 'neutral', 'unfriendly', 'suspicious', 'hostile'].includes(s) ? s : 'unknown';
+  const note = [sp.note, f.note].filter(Boolean).join(' · ');
+  return `<div class="fq-card fq-faction fq-${cls}">`
+       + `<span class="fq-badge sb-faction-standing ${cls}">${_escHtml(sp.head || '—')}</span>`
+       + `<span class="fq-name">${_escHtml(f.name || '—')}</span>`
+       + (note ? `<span class="fq-note">${_escHtml(note)}</span>` : '')
+       + `</div>`;
+}
+function _fqFactionsHtml(factions) { return _fqItems(factions).map(_fqFactionCard).join(''); }
 
 // ═══════════════════════════════════════════════════════════════════
 // AUDIO — SFX only. Python detects triggers from narration text and
@@ -7229,6 +7436,19 @@ document.getElementById('speed-row').addEventListener('click', () => {
 // ═══════════════════════════════════════════════════════════════════
 
 // Voice lists come from the server (tts.py, per backend) via <meta name="tts-voices">.
+// These two stay the first statements of the section: upstream's tests slice the page
+// from `const _TTS_VOICES_MALE`, so everything the section needs has to follow them.
+// _ttsVoices() is a function declaration, hoisted, so it can sit below.
+const _TTS_VOICES_MALE   = _ttsVoices('male',   ['Charon', 'Enceladus', 'Fenrir', 'Umbriel']);
+const _TTS_VOICES_FEMALE = _ttsVoices('female', ['Aoede', 'Gacrux', 'Kore', 'Vindemiatrix', 'Zephyr']);
+function _ttsVoices(kind, fallback) {
+  try {
+    const m = document.querySelector('meta[name="tts-voices"]');
+    const lists = JSON.parse((m && m.getAttribute('content')) || '{}') || {};
+    if (lists[kind] && lists[kind].length) return lists[kind];
+  } catch (_) {}
+  return fallback;
+}
 const _ttsBackendMeta = document.querySelector('meta[name="tts-backend"]');
 const _TTS_BACKEND = (_ttsBackendMeta && _ttsBackendMeta.getAttribute('content')) || 'gemini';
 // Kokoro runs on this machine: tap-only, no browser-voice fallback, no auto-narrate.
@@ -7236,15 +7456,6 @@ const _TTS_KOKORO = _TTS_BACKEND === 'kokoro';
 const _TTS_ASSEMBLYAI = _TTS_BACKEND === 'assemblyai';
 // The chosen backend never falls back to the browser voice: a failure shows why.
 const _TTS_NO_FALLBACK = _TTS_KOKORO || _TTS_ASSEMBLYAI;
-let _ttsVoiceLists = {};
-try {
-  const m = document.querySelector('meta[name="tts-voices"]');
-  _ttsVoiceLists = JSON.parse((m && m.getAttribute('content')) || '{}') || {};
-} catch (_) { _ttsVoiceLists = {}; }
-const _TTS_VOICES_MALE   = (_ttsVoiceLists.male && _ttsVoiceLists.male.length) ? _ttsVoiceLists.male
-  : ['Charon', 'Enceladus', 'Fenrir', 'Umbriel'];
-const _TTS_VOICES_FEMALE = (_ttsVoiceLists.female && _ttsVoiceLists.female.length) ? _ttsVoiceLists.female
-  : ['Aoede', 'Gacrux', 'Kore', 'Vindemiatrix', 'Zephyr'];
 
 const _ttsAvailableMeta = document.querySelector('meta[name="tts-available"]');
 const _TTS_AVAILABLE = _ttsAvailableMeta && _ttsAvailableMeta.getAttribute('content') === '1';
@@ -7260,10 +7471,6 @@ if (!_TTS_VOICES_MALE.includes(_ttsVoice) && !_TTS_VOICES_FEMALE.includes(_ttsVo
 
 let _ttsAutoNarrate = false;   // off by default; per-browser localStorage["dnd_tts_auto"]
 try { _ttsAutoNarrate = localStorage.getItem('dnd_tts_auto') === '1'; } catch (_) {}
-// >0 while history (SSE replay_batch / replay) is being rendered: those blocks
-// get a speaker button but must NOT auto-narrate, or a page reload fires /tts
-// for the whole transcript at once (burns Gemini quota, trips rate limits).
-let _ttsSuppressAuto = 0;
 let _ttsFailNoteAt = 0;
 let _ttsLastFailAt = 0;     // when a /tts request last failed (auto-narrate reads it)
 
@@ -7426,6 +7633,7 @@ function _ttsBrowserSpeak(btn, text) {
       btn.setAttribute('aria-label', 'Listen to narration');
       _ttsActivePlayBtn = null;
     }
+    _ttsReadNext();
   };
   last.onend = done;
   last.onerror = done;
@@ -7477,6 +7685,10 @@ function _ttsFailLabel(err) {
   return (_TTS_KOKORO && r ? r : (err.message || 'ERR')).slice(0, 12);
 }
 
+// A response header, or '' when the response has none (upstream's test fetch
+// returns a bare object; a real Response always has headers).
+function _ttsHeader(resp, name) { return (resp.headers && resp.headers.get(name)) || ''; }
+
 // Resolves true once audio has started, false when nothing plays (stopped,
 // empty, superseded or failed). opts.quiet: no toast (auto-narrate repeats).
 async function _ttsPlayBlock(btn, blockEl, opts) {
@@ -7484,7 +7696,7 @@ async function _ttsPlayBlock(btn, blockEl, opts) {
   if (btn.classList.contains('tts-playing')) { _ttsStopActive(); return false; }
   _ttsStopActive();
   const text = _ttsExtractText(blockEl);
-  if (!text) return false;
+  if (!text) { _ttsReadNext(); return false; }   // nothing to read: a catch-up goes on; false = not played
 
   if (!_ttsServerOk && _TTS_HAS_BROWSER && !_TTS_NO_FALLBACK) { _ttsBrowserSpeak(btn, text); return true; }
 
@@ -7504,14 +7716,14 @@ async function _ttsPlayBlock(btn, blockEl, opts) {
     });
     if (!resp.ok) {
       const err = new Error('TTS ' + resp.status);
-      err.ttsReason = resp.headers.get('X-TTS-Reason')
+      err.ttsReason = _ttsHeader(resp, 'X-TTS-Reason')
         || (resp.status === 429 ? 'rate' : resp.status === 503 ? 'not configured' : 'upstream');
-      err.retryAfter = parseInt(resp.headers.get('Retry-After') || '0', 10) || 0;
+      err.retryAfter = parseInt(_ttsHeader(resp, 'Retry-After') || '0', 10) || 0;
       // AssemblyAI: the body is a short sentence (never a key) for the tooltip.
       if (_TTS_ASSEMBLYAI) { try { err.ttsDetail = (await resp.text()).slice(0, 200); } catch (_) {} }
       throw err;
     }
-    btn.title = 'Natural voice: ' + _ttsVoice + (resp.headers.get('X-TTS-Cache') === 'hit' ? ' (cached)' : '');
+    btn.title = 'Natural voice: ' + _ttsVoice + (_ttsHeader(resp, 'X-TTS-Cache') === 'hit' ? ' (cached)' : '');
     const pcm = await resp.arrayBuffer();
     if (!pcm.byteLength) throw new Error('TTS empty');
 
@@ -7536,7 +7748,7 @@ async function _ttsPlayBlock(btn, blockEl, opts) {
     _ttsActiveSource = source;
 
     source.onended = () => {
-      if (_ttsActiveSource === source) {
+      if (_ttsActiveSource === source) {   // played to the end, not stopped
         _ttsActiveSource = null;
         if (_ttsActivePlayBtn === btn) {
           btn.innerHTML = _SVG_SPEAKER;
@@ -7544,6 +7756,7 @@ async function _ttsPlayBlock(btn, blockEl, opts) {
           btn.setAttribute('aria-label', 'Listen to narration');
           _ttsActivePlayBtn = null;
         }
+        _ttsReadNext();
       }
     };
     source.start(0);
@@ -7583,6 +7796,7 @@ async function _ttsPlayBlock(btn, blockEl, opts) {
         }
       }, 3000);
       _ttsActivePlayBtn = null;
+      _ttsReadNext();   // a missed block that can't play: go on to the next
     }
     _ttsActiveSource = null;
     return false;
@@ -7633,6 +7847,33 @@ function _ttsBuildVoiceMenu() {
   return menu;
 }
 
+// Above 0 while a replay (history) is rendered (see connect()): replayed
+// blocks get their play button but Auto Narrate leaves them alone. Otherwise
+// every reconnect asked /tts for every replayed block at once, and each clip
+// cut off the one before. The catch-up below reads the ones this page missed.
+let _ttsSuppressAuto = 0;
+
+// Narration that arrived while the stream was down (see connect()), read
+// aloud oldest first: each block when the one before has played to its end.
+// A tap on a play button, or new narration, ends the run.
+let _ttsCatchUp = [];
+function _ttsReadInOrder(blocks) {
+  _ttsCatchUp = blocks;
+  if (!_ttsPlaying()) _ttsReadNext();   // else the clip playing starts it when it ends
+}
+// A clip is really playing: not still loading (its request may hang on a
+// socket the sleep killed) and not frozen in a context the sleep suspended.
+function _ttsPlaying() {
+  if (_ttsActiveSource) return !!_ttsCtx && _ttsCtx.state === 'running';
+  return !!_ttsUtterance && _TTS_HAS_BROWSER && speechSynthesis.speaking;
+}
+function _ttsReadNext() {
+  const blockEl = _ttsCatchUp.shift();
+  if (!blockEl || !_ttsAutoNarrate) { _ttsCatchUp = []; return; }
+  const btn = blockEl.querySelector('.tts-play-btn');
+  if (btn) _ttsPlayBlock(btn, blockEl);
+}
+
 function _addTtsBar(blockEl) {
   if (!_TTS_AVAILABLE || !blockEl) return;
   if (blockEl.querySelector(':scope > .tts-bar')) return;  // already added
@@ -7644,7 +7885,11 @@ function _addTtsBar(blockEl) {
   playBtn.className = 'tts-play-btn';
   playBtn.innerHTML = _SVG_SPEAKER;
   playBtn.setAttribute('aria-label', 'Listen to narration');
-  playBtn.addEventListener('click', e => { e.stopPropagation(); _ttsPlayBlock(playBtn, blockEl); });
+  playBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    _ttsCatchUp = [];   // the player chose what to hear
+    _ttsPlayBlock(playBtn, blockEl);
+  });
   bar.appendChild(playBtn);
 
   const voiceBtn = document.createElement('button');
@@ -7666,6 +7911,7 @@ function _addTtsBar(blockEl) {
   blockEl.appendChild(bar);
 
   if (_ttsAutoNarrate && !_ttsSuppressAuto) {
+    _ttsCatchUp = [];   // new narration: the older missed blocks are past
     // Live blocks only (history replay sets _ttsSuppressAuto). A live DM block
     // reaches here from flushNewBlock(), i.e. after it has finished typing.
     _ttsAutoEnqueue(playBtn, blockEl);
@@ -7726,7 +7972,8 @@ async function _ttsAutoPump() {
         break;
       }
       const { btn, blockEl } = _ttsAutoQueue.shift();
-      if (!blockEl.isConnected || !btn.isConnected) continue;   // feed was rebuilt
+      // Feed was rebuilt. `=== false`, not `!`: upstream's test DOM has no isConnected.
+      if (blockEl.isConnected === false || btn.isConnected === false) continue;
       const t0 = Date.now();
       const ok = await _ttsPlayBlock(btn, blockEl, { quiet: _ttsAutoFailed });
       if (ok) { _ttsAutoFailed = false; continue; }
@@ -7963,7 +8210,7 @@ function _effectiveTheme(theme) {
     document.documentElement.style.setProperty('--text-scale', String(scale));
     val.textContent = Math.round(scale * 100) + '%';
     try { localStorage.setItem('dnd-text-scale', String(scale)); } catch (_) {}
-    if (window._deskLayout) window._deskLayout();  // sidebar width tracks the em-based measure
+    if (window._deskLayout) window._deskLayout();  // the column's width is in em
   }
   apply();
   dec.addEventListener('click', e => { e.stopPropagation(); scale = clamp(scale - STEP); apply(); });
@@ -8232,10 +8479,84 @@ function _handleStagedInputs(data) {
   _renderStagedQueue(data);
 }
 
+// ── Held rolls: "Send with my next message" ─────────────────────────
+// With the dice pad's box ticked, a roll stays on the phone as a chip above
+// the Move box and goes with this phone's next message, in the move's own
+// request, so the DM reads the roll with the action it was for rather than a
+// turn about the roll alone. Unticked, a roll goes to the DM at once; a roll
+// the DM asked for (a dice request) always does, since the DM is waiting.
+// The box is remembered per browser in localStorage["dnd-roll-hold"]; the held
+// rolls per tab in sessionStorage["dnd-held-rolls"], so a phone that reloads
+// after sleeping keeps them and no other tab sends them too. Storage can throw
+// (blocked site data), which only loses the memory. The newest five are kept,
+// as the display takes no more with one move.
+const _HELD_ROLLS_MAX = 5;
+let _heldRolls = [];   // {text, shown}, oldest first
+try {
+  const saved = JSON.parse(sessionStorage.getItem('dnd-held-rolls') || '[]');
+  if (Array.isArray(saved)) {
+    _heldRolls = saved.filter(r => r && typeof r.text === 'string')
+      .map(r => ({ text: r.text, shown: String(r.shown || r.text) })).slice(-_HELD_ROLLS_MAX);
+  }
+} catch (_) {}
+const _holdBox = document.getElementById('dp-hold');
+if (_holdBox) {
+  try {
+    const saved = localStorage.getItem('dnd-roll-hold');
+    if (saved !== null) _holdBox.checked = saved === '1';
+  } catch (_) {}
+  _holdBox.addEventListener('change', () => {
+    try { localStorage.setItem('dnd-roll-hold', _holdBox.checked ? '1' : '0'); } catch (_) {}
+  });
+}
+function _rollHoldOn() { return !!(_holdBox && _holdBox.checked); }
+// A chip's label, from the roll's text ("Mira rolls 1d20+5: [12] +5 = 17 —
+// Stealth" → "d20+5 = 17 Stealth"), the same for a new roll and a returned one.
+function _rollShown(text) {
+  const m = / rolls (\d+d\d+)([+-]\d+)?: .*? = (-?\d+)(?: — (.*))?$/.exec(text);
+  return m ? `${m[1].replace(/^1d/, 'd')}${m[2] || ''} = ${m[3]}${m[4] ? ' ' + m[4] : ''}` : text;
+}
+function _holdRoll(result) {
+  _heldRolls = _heldRolls.concat([{ text: result.text, shown: _rollShown(result.text) }]).slice(-_HELD_ROLLS_MAX);
+  _renderHeldRolls();
+}
+// A withdrawn move's rolls, as the display hands them back: chips again.
+function _restoreHeldRolls(texts) {
+  const back = (Array.isArray(texts) ? texts : []).map(t => String(t))
+    .map(text => ({ text, shown: _rollShown(text) }));
+  _heldRolls = back.concat(_heldRolls).slice(-_HELD_ROLLS_MAX);
+  _renderHeldRolls();
+}
+function _dropHeldRolls(gone) {
+  _heldRolls = _heldRolls.filter(r => !gone.includes(r));
+  _renderHeldRolls();
+}
+function _renderHeldRolls() {
+  try { sessionStorage.setItem('dnd-held-rolls', JSON.stringify(_heldRolls)); } catch (_) {}
+  const box = document.getElementById('held-rolls');
+  if (!box) return;
+  box.textContent = '';
+  _heldRolls.forEach(r => {
+    const chip = document.createElement('span');
+    chip.className = 'held-roll';
+    chip.title = r.text;
+    chip.textContent = r.shown;
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.textContent = '×';
+    x.setAttribute('aria-label', 'Remove this roll');
+    x.addEventListener('click', () => _dropHeldRolls([r]));
+    chip.appendChild(x);
+    box.appendChild(chip);
+  });
+}
+_renderHeldRolls();
+
 // ── Stage an action ───────────────────────────────────────────────
 async function _stageAction() {
   const text = _inputText.value.trim();
   if (!text) return;
+  const rolls = _heldRolls.slice();   // held rolls go with this message
   _stageBtn.disabled = true;
   _stageBtn.textContent = '…';
   _setPhoneStatus('sending');
@@ -8252,7 +8573,7 @@ async function _stageAction() {
       const res = await fetch('/player-input/stage', {
         method: 'POST',
         headers: _authHeaders(),
-        body: JSON.stringify({ character: _selectedChar, text }),
+        body: JSON.stringify({ character: _selectedChar, text, rolls: rolls.map(r => r.text) }),
       });
       _lastStatus = res.status;
       if (res.status === 202) {
@@ -8265,6 +8586,7 @@ async function _stageAction() {
       if (res.ok) {
         localStorage.removeItem('dnd_staged_input');
         localStorage.removeItem('dnd_awaiting_approval');
+        _dropHeldRolls(rolls);
         _inputText.value = '';
         _toggleReady(_selectedChar);   // one-tap: staging immediately sends to the DM
         _setPhoneStatus('sent');
@@ -8307,11 +8629,12 @@ async function _toggleReady(char) {
 // ── Remove a staged entry ────────────────────────────────────────
 async function _unstageAction(char) {
   try {
-    await fetch('/player-input/unstage', {
+    const res = await fetch('/player-input/unstage', {
       method: 'POST',
       headers: _authHeaders(),
       body: JSON.stringify({ character: char }),
     });
+    if (res.status === 200) _restoreHeldRolls((await res.json()).rolls);
   } catch (_) { /* silently ignore */ }
 }
 
@@ -8346,18 +8669,21 @@ function _reserveInputSpace() {
   const panel  = document.getElementById('input-panel');
   const scroll = document.getElementById('text-scroll');
   if (!panel || !scroll) return;
-  // Phone input-only mode: #text-scroll isn't the reading surface there.
+  // Phone input-only mode: the feed sits inside the panel, above the action
+  // box, so the panel never covers it.
   if (document.body.classList.contains('input-only')) { scroll.style.paddingBottom = ''; return; }
   // Panel hidden (display:none → 0 rect) or fully below the fold (closed drawer) → CSS baseline stands.
   // NB: don't use offsetParent for visibility here — it is always null for position:fixed elements.
   const rect = panel.getBoundingClientRect();
   if (rect.height === 0 || rect.top >= window.innerHeight) { scroll.style.paddingBottom = ''; return; }
-  // Measure against the log box itself (it is a framed container on the full
-  // display, not the whole viewport). A panel that is off to the side or fills
-  // the upper half (editorial side drawer) is an overlay, not a footer: skip.
+  // Measure against the log box, which on the full display ends above the
+  // viewport's foot. A panel off to the side, or one that starts at or above
+  // the log's top (the editorial side drawer, open or parked off-screen), is
+  // an overlay, not a footer: reserve nothing for it. A footer panel made
+  // tall by queued moves still gets its room.
   const sr = scroll.getBoundingClientRect();
   if (rect.left >= sr.right || rect.right <= sr.left || rect.left >= window.innerWidth
-      || rect.top < sr.top + sr.height / 2) { scroll.style.paddingBottom = ''; return; }
+      || rect.top <= sr.top) { scroll.style.paddingBottom = ''; return; }
   const reserve = Math.round(Math.min(sr.bottom, window.innerHeight) - rect.top) + 24;
   scroll.style.paddingBottom = Math.max(40, reserve) + 'px';
 }
@@ -8605,70 +8931,60 @@ if (_controlsBtn) {
   try { if (localStorage.getItem('dnd-controls-visible') === '0') _setControlsVisible(false); } catch (e) {}
 }
 
-// ── Desktop layout metrics (vellum skin, full display only) ─────────────
-// The narration log is a framed container between the left party sidebar and
-// the right corner/settings column, below the scene title. The corner stack
-// (clock → Phone button → settings) is laid out from measured heights so the
-// gaps stay even whatever the font size or clock content. Values land in CSS
-// vars on <html>, consumed by <style id="desktop-layout">.
+// ── Desktop layout geometry (full display only) ─────────────────────────
+// The narration box sits between the party sidebar and the corner column
+// (clock, Phone button, settings). Their sizes depend on fonts, the clock's
+// content and the Text Size control, so they are measured, not hard-coded,
+// and handed to <style id="desktop-layout"> as --dl-* variables on <html>.
 (function _deskLayoutInit() {
-  if (document.body.classList.contains('input-only')) return;
   const root = document.documentElement;
   const $ = id => document.getElementById(id);
   let raf = 0;
   function measure() {
     raf = 0;
     if (document.body.classList.contains('input-only')) return;
-    _measureVars();
-    if (typeof _reserveInputSpace === 'function') _reserveInputSpace();
-  }
-  function _measureVars() {
-    const sb = $('sidebar'), wc = $('world-clock'), pm = $('phone-mode-btn'),
-          ac = $('audio-controls'), ip = $('input-panel');
+    const sb = $('sidebar'), wc = $('world-clock');
     const sbOn = sb && sb.classList.contains('has-data') && !sb.classList.contains('hidden');
-    // Corner stack: clock bottom → phone button → settings column.
-    const wcBottom = wc && wc.classList.contains('has-data') ? wc.getBoundingClientRect().bottom : 40;
-    root.style.setProperty('--dl-wc-bottom', Math.round(wcBottom) + 'px');
-    let next = wcBottom + 12;
-    if (pm && getComputedStyle(pm).display !== 'none') {
-      next = wcBottom + 12 + pm.offsetHeight + 12;
-    }
-    root.style.setProperty('--dl-ac-top', Math.round(next) + 'px');
     if (root.getAttribute('data-skin') === 'editorial') {
-      // Editorial: right edge clears the clock and the launcher rail (measured
-      // by width, so an open drawer sliding the rail does not reflow the log).
+      // Editorial: clear the clock and the launcher rail. The rail is measured
+      // by width, so an open drawer sliding it left does not reflow the text.
       const rail = $('ed-rail');
       let ml = innerWidth - (rail ? rail.offsetWidth : 110);
       if (wc && wc.classList.contains('has-data')) ml = Math.min(ml, wc.getBoundingClientRect().left);
       _sideColumns(Math.round(innerWidth - ml + 20), sbOn);
       return;
     }
-    // Right inset: clear whichever corner element reaches furthest left.
+    // Corner column: clock bottom, 12px, Phone button, 12px, settings.
+    const pm = $('phone-mode-btn');
+    const wcBottom = wc && wc.classList.contains('has-data') ? wc.getBoundingClientRect().bottom : 40;
+    root.style.setProperty('--dl-wc-bottom', Math.round(wcBottom) + 'px');
+    let next = wcBottom + 12;
+    if (pm && getComputedStyle(pm).display !== 'none') next += pm.offsetHeight + 12;
+    root.style.setProperty('--dl-ac-top', Math.round(next) + 'px');
+    const ip = $('input-panel');
+    root.style.setProperty('--dl-ip-h', (ip ? ip.offsetHeight : 40) + 'px');
+    // Right edge: clear whichever corner element reaches furthest left.
+    // #journal-btn is optional: measured when the page has one.
     let minLeft = innerWidth - 28;
-    [wc, pm, ac, $('journal-btn'), $('dm-help-btn')].forEach(el => {
+    ['world-clock', 'phone-mode-btn', 'audio-controls', 'journal-btn', 'dm-help-btn'].forEach(id => {
+      const el = $(id);
       if (!el || getComputedStyle(el).display === 'none') return;
       const r = el.getBoundingClientRect();
       if (r.width && r.top < innerHeight) minLeft = Math.min(minLeft, r.left);
     });
-    if (ac && ac.classList.contains('collapsed')) {
-      const row = $('controls-toggle-row');
-      if (row) minLeft = Math.min(minLeft, row.getBoundingClientRect().left);
-    }
-    root.style.setProperty('--dl-ip-h', (ip ? ip.offsetHeight : 40) + 'px');
     _sideColumns(Math.round(innerWidth - minLeft + 18), sbOn);
   }
-  // Both skins: the log is the capped reading column; the party sidebar takes
-  // what is left between it and the left edge.
+  // The column is capped (#text-content max-width); the party sidebar takes
+  // what is left: viewport - right column - column - 24px gap - 24px air.
   function _sideColumns(dlRight, sbOn) {
     root.style.setProperty('--dl-right', dlRight + 'px');
-    // Left sidebar fills what the capped reading column (#text-content max-width)
-    // leaves free: viewport − right column − log column − 24px gap − 24px air.
     const tc = $('text-content'), ts = $('text-scroll');
     const textW = tc ? parseFloat(getComputedStyle(tc).maxWidth) || 540 : 540;
     const tsCs = ts ? getComputedStyle(ts) : null;
     const pad = tsCs ? (parseFloat(tsCs.paddingLeft) || 0) + (parseFloat(tsCs.paddingRight) || 0) : 0;
     const sbW = Math.min(300, Math.max(210, Math.floor(innerWidth - dlRight - textW - pad - 48)));
     root.style.setProperty('--dl-sb-w', sbW + 'px');
+    // Sidebar hidden: clear its "▶ Stats" toggle instead.
     root.style.setProperty('--dl-left', (sbOn ? sbW + 24 : 124) + 'px');
   }
   function schedule() { if (!raf) raf = requestAnimationFrame(measure); }
@@ -8680,6 +8996,9 @@ if (_controlsBtn) {
     if (el) mo.observe(el, { attributes: true, attributeFilter: ['class', 'style'] });
   });
   mo.observe(root, { attributes: true, attributeFilter: ['data-skin', 'data-theme'] });
+  // Theme on Auto: the OS switching light or dark changes the box's margins.
+  const scheme = window.matchMedia ? matchMedia('(prefers-color-scheme: light)') : null;
+  if (scheme && scheme.addEventListener) scheme.addEventListener('change', schedule);
   const ro = window.ResizeObserver ? new ResizeObserver(schedule) : null;
   if (ro) ['world-clock', 'input-panel', 'audio-controls', 'sidebar'].forEach(id => { const el = $(id); if (el) ro.observe(el); });
   // #phone-mode-btn is created later in init; pick it up once the page settles.
@@ -8697,6 +9016,40 @@ if (_controlsBtn) {
 
 let evtSource = null;
 let reconnectDelay = 1000;
+let _retryTimer = null;   // the reconnect onerror scheduled, if any
+
+// The newest log id (see the server's _append_log) this page has shown, or
+// null before its first replay. A reconnect's replay compares against it to
+// find the narration that arrived while the stream was down.
+let _feedSeenId = null;
+function _noteSeen(id) {
+  if (typeof id === 'number' && id > (_feedSeenId || 0)) _feedSeenId = id;
+}
+// Missed: newer than anything received, or received but not offered yet:
+// still typing or held back when the feed is rebuilt, or still waiting in
+// the catch-up when the stream dropped again.
+function _feedMissedIf() {
+  if (_feedSeenId == null) return null;   // a fresh page missed nothing
+  const seen = _feedSeenId;
+  const unread = new Set([..._feedTypingIds, ..._feedHeldNpcIds,
+                          ..._ttsCatchUp.map(b => Number(b.dataset.logId))]);
+  return id => id > seen || unread.has(id);
+}
+// Each block a catch-up reads is a paid /tts call, and a phone that slept
+// through a long stretch would read all of it: read only the newest few, and
+// only those logged in the last few minutes. The older missed blocks stay on
+// screen, unread.
+const _CATCH_UP_MAX_BLOCKS = 5;
+const _CATCH_UP_WINDOW_MS  = 10 * 60 * 1000;
+// The missed lines a catch-up may read. Their age is the server's clock at
+// the replay (`now`) minus the time each line was logged (`ts`), not its id:
+// after a restart with the clock set back, ids go on from the log, one more
+// than the last, ahead of the clock. The server's clock, not the page's,
+// so a phone whose clock is off reads the same lines.
+function _catchUpIf(missedIf, now) {
+  if (!missedIf) return null;
+  return item => missedIf(item.id) && now - item.ts <= _CATCH_UP_WINDOW_MS;
+}
 
 function connect() {
   // Announce this client's bound character (phones only) so the server can tell
@@ -8806,12 +9159,18 @@ function connect() {
       if (turnSectionEl) turnSectionEl.style.display = 'none';
       _sidebarBtn.classList.remove('visible');
       _setSidebarVisible(true);   // reset to visible for next campaign
+      _ttsCatchUp = [];           // the old campaign's missed blocks are not read on
       clearDisplay();
     }
     if (payload.replay_batch) {
-      _ttsSuppressAuto++;   // history: no auto-narrate
-      try { renderReplayBatch(payload.replay_batch); } finally { _ttsSuppressAuto--; }
+      let missed = [];
+      _ttsSuppressAuto++;
+      try { missed = renderReplayBatch(payload.replay_batch, _catchUpIf(_feedMissedIf(), payload.now)); } finally { _ttsSuppressAuto--; }
+      _feedSeenId = _feedSeenId || 0;   // a replay was shown: from now on, newer ids are news
+      payload.replay_batch.forEach(item => _noteSeen(item && item.id));
+      _ttsReadInOrder(missed.slice(-_CATCH_UP_MAX_BLOCKS));
     }
+    _noteSeen(payload.id);
     if (payload.replay) {
       _ttsSuppressAuto++;
       try { renderReplay(payload.replay); } finally { _ttsSuppressAuto--; }  // legacy fallback
@@ -8838,6 +9197,7 @@ function connect() {
       } else if (payload.player) {
         renderPlayerBlock(payload.player, payload.text);
       } else if (payload.npc) {
+        if (typeof payload.id === 'number') _feedHeldNpcIds.push(payload.id);   // before: it may render at once
         renderNPCBlock(payload.npc, payload.text);
       } else if (payload.dice) {
         renderDiceBlock(payload.text);
@@ -8845,6 +9205,7 @@ function connect() {
         renderTutorBlock(payload.text);
       } else {
         handleIncomingText(payload.text);
+        if (typeof payload.id === 'number') _feedTypingIds.push(payload.id);   // after: it may flush the block before
       }
     }
     // Fork: let a skin react to every payload after the stock handling (terminal.js).
@@ -8855,7 +9216,7 @@ function connect() {
 
   evtSource.onerror = () => {
     evtSource.close();
-    setTimeout(() => {
+    _retryTimer = setTimeout(() => {
       reconnectDelay = Math.min(reconnectDelay * 1.5, 3000);
       connect();
     }, reconnectDelay);
@@ -8866,21 +9227,28 @@ connect();
 
 // A phone that sleeps or backgrounds the tab (iOS Safari especially) can come
 // back with an EventSource that still reports OPEN but receives nothing, and
-// onerror never fires, so the feed silently freezes: new narration and the
-// player's own echoed lines never arrive. Reopen the stream on resume; the
-// server's replay_batch then rebuilds the feed.
+// onerror never fires, so the feed silently freezes. Reopen the stream when
+// the page comes back; the server's replay then rebuilds the feed.
+const _RESUME_RECONNECT_MS = 10000;   // hidden longer than this → reopen
 let _hiddenSince = 0;
+let _resumedAt = 0;
 function _reconnectStream() {
-  if (evtSource) { evtSource.onerror = null; evtSource.close(); }
-  reconnectDelay = 1000;
+  // One wake often fires two of these events (visibilitychange with online
+  // or pageshow); each reconnect costs a full replay, so reopen once.
+  if (Date.now() - _resumedAt < 2000) return;
+  _resumedAt = Date.now();
+  clearTimeout(_retryTimer);   // or a retry already scheduled opens a second stream
+  if (evtSource) evtSource.close();
   connect();
 }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { _hiddenSince = Date.now(); return; }
-  if (_hiddenSince && Date.now() - _hiddenSince > 10000) _reconnectStream();
+  if (_hiddenSince && Date.now() - _hiddenSince > _RESUME_RECONNECT_MS) _reconnectStream();
   _hiddenSince = 0;
 });
+// Restored from the back/forward cache: the old stream is gone.
 window.addEventListener('pageshow', e => { if (e.persisted) _reconnectStream(); });
+// The network is back: a stream opened before it dropped may be dead.
 window.addEventListener('online', _reconnectStream);
 
 // ── Input-only mode for mobile players ───────────────────────────────────
@@ -8896,17 +9264,37 @@ window.addEventListener('online', _reconnectStream);
   const _inputMode = _qp.get('view') === 'input' || _qp.has('char') || _qp.has('character');
   if (_inputMode) {
     document.body.classList.add('input-only');
-    charDelay = 72;  // phone types at half the desktop speed (the speed toggle is hidden here)
+    // Half the desktop's default speed, so the story stays readable on a small
+    // screen. The phone has no Type Speed control (the Settings column is
+    // hidden), so it also overrides a step this browser remembers from the
+    // full display: the player could not change it back here.
+    charDelay = 72;
     const ip = document.getElementById('input-panel');
     if (ip) ip.classList.remove('collapsed');
-    // Move tab hosts the real story feed above the action box: relocate
-    // #text-scroll (and its "New ↓" pill) into #input-body as a Move section.
+    // The Move tab hosts the story feed above the action box: move the feed
+    // and its "New ↓" pill into #input-body as Move sections, ahead of the
+    // turn status, so both hide with the rest of Move on the other tabs.
     const _ib = document.getElementById('input-body');
     const _ps = document.getElementById('phone-status');
     ['text-scroll', 'new-content-pill'].forEach(id => {
       const el = document.getElementById(id);
       if (el && _ib && _ps) { el.dataset.tabSection = 'move'; _ib.insertBefore(el, _ps); }
     });
+    // The feed gets shorter when the action box grows or the page shrinks:
+    // keep the newest line in view for a reader who was at it. Any scroll that
+    // ends there counts. A scroll away from it counts only at the feed's
+    // current height: one that comes with a resize is the browser keeping the
+    // text in place, not the reader scrolling back.
+    let _feedH = textScroll.clientHeight, _atNewest = true;
+    textScroll.addEventListener('scroll', () => {
+      const dist = textScroll.scrollHeight - textScroll.scrollTop - textScroll.clientHeight;
+      if (dist <= 2) _atNewest = true;
+      else if (textScroll.clientHeight === _feedH) _atNewest = false;
+    });
+    if (window.ResizeObserver) new ResizeObserver(() => {
+      _feedH = textScroll.clientHeight;
+      if (_atNewest) textScroll.scrollTop = textScroll.scrollHeight;
+    }).observe(textScroll);
     _initInputTabs();
     _initDicePad();
     _refreshPhoneStatus();   // seed the turn-status strip
@@ -9186,16 +9574,14 @@ function _setActiveTab(tab) {
   if (tab !== 'move' && tab !== 'roll' && tab !== 'character' && tab !== 'notes') return;
   const body = document.getElementById('input-body');
   if (!body) return;
+  const from = body.dataset.activeTab;
+  if (from === 'move' && tab !== 'move') _movePlace = textScroll.scrollTop;
   body.dataset.activeTab = tab;
-  // Notes: load now, then poll while the tab stays open.
-  clearInterval(window._phoneNotesTimer);
-  if (tab === 'notes') {
-    _loadPhoneJournal();
-    window._phoneNotesTimer = setInterval(_loadPhoneJournal, 20000);
-  }
-  // Back on Move: the log was hidden, so jump to the newest text.
-  if (tab === 'move' && !userScrolledUp) {
-    requestAnimationFrame(() => { textScroll.scrollTop = textScroll.scrollHeight; });
+  // The other tabs hide the feed, which loses its scroll position. Back on
+  // Move, a reader who had scrolled back gets their place again; otherwise
+  // the feed opens at the newest line.
+  if (tab === 'move' && from !== 'move') {
+    textScroll.scrollTop = userScrolledUp ? _movePlace : textScroll.scrollHeight;
   }
   document.querySelectorAll('.dp-tab').forEach(b => {
     b.classList.toggle('active', b.dataset.tab === tab);
@@ -9209,6 +9595,78 @@ function _setActiveTab(tab) {
   // each subsequent open so HP / slots / conditions stay current with the
   // campaign file (which the DM updates between turns).
   if (tab === 'character') _loadCharacterSheet();
+  // Notes: read now, then again while the tab stays open, so a note the DM
+  // writes shows up without a reload.
+  clearInterval(_notesPoll);
+  if (tab === 'notes') {
+    _loadPhoneJournal();   // the open view: Notes, Events, Prices or Maps
+    _notesPoll = setInterval(_loadPhoneJournal, 20000);
+  }
+}
+
+// The character this phone plays: ?char= / ?character=, else the name typed
+// on the Roll tab.
+function _phoneCharacter() {
+  const qp = new URLSearchParams(location.search);
+  return (qp.get('char') || qp.get('character')
+          || localStorage.getItem('dnd_player_name')
+          || '').trim();
+}
+
+// ── Notes pane (Notes tab) ───────────────────────────────────────────────
+// The phone's own character's notes, journal/<name>-notes.md, rendered like
+// the sheet. The server strips their hidden parts (%% … %%) before sending.
+let _notesPoll = null;
+let _notesMd = null;   // the text on screen, so an unchanged poll leaves it be
+let _notesAsked = 0;   // numbers each load: only the newest one may render
+async function _loadPhoneNotes() {
+  const status = document.getElementById('np-status');
+  const bodyEl = document.getElementById('np-body');
+  const pane   = document.getElementById('notes-pane');
+  if (!status || !bodyEl) return;
+  const asked = ++_notesAsked;
+  const ch = _phoneCharacter();
+  if (_notesMd === null) status.textContent = 'Loading…';
+  try {
+    let res = ch ? await fetch(`/journal/notes/${encodeURIComponent(ch)}`, {
+      headers: _authHeaders(), cache: 'no-store',
+    }) : null;
+    // Fork: a campaign that keeps its notes file at the campaign root (no
+    // journal/<name>-notes.md yet) is served by the older /journal route. It
+    // is asked when the character's own file is not there, or no character is bound.
+    if (!res || res.status === 404) {
+      const legacy = await fetch('/journal', { headers: _authHeaders(), cache: 'no-store' });
+      if (asked !== _notesAsked) return;
+      if (legacy.ok) res = legacy;
+      else if (!res) {
+        status.textContent = 'No character bound — open with ?char=<Name>';
+        bodyEl.innerHTML = '';
+        _notesMd = null;
+        return;
+      }
+    }
+    // Loads can overlap (a poll while the tab reopens), and the reader may have
+    // moved to another journal view: a slower, older answer must not land.
+    if (asked !== _notesAsked || _phoneJournalView !== 'notes') return;
+    if (!res.ok) {
+      status.textContent = res.status === 404
+        ? 'No notes yet. Ask the DM to note something for you.'
+        : `Could not load notes (${res.status})`;
+      bodyEl.innerHTML = '';
+      _notesMd = null;
+      return;
+    }
+    const md = await res.text();
+    if (asked !== _notesAsked || _phoneJournalView !== 'notes') return;
+    status.textContent = '';
+    if (md === _notesMd) return;
+    _notesMd = md;
+    const top = pane ? pane.scrollTop : 0;
+    bodyEl.innerHTML = _renderMarkdown(md);
+    if (pane) pane.scrollTop = top;
+  } catch (e) {
+    if (asked === _notesAsked) status.textContent = `Network error — ${e.message || e}`;
+  }
 }
 
 // ── Phone status strip + Sheet live block ────────────────────────────────
@@ -9229,59 +9687,8 @@ function _phoneBoundPlayer() {
   return hit ? _playerData[hit] : null;
 }
 
-// ── Faction / quest cards (shared by the TV sidebar and the phone Sheet) ──
-// Multi-line cards: text wraps, a status/stance badge per card. A standing
-// like "Allied (Ysolde, Huntswoman)" splits into the stance word (badge +
-// colour) and the parenthetical note. Resolved/failed quests collapse under a
-// "Resolved (n)" toggle whose open state survives re-renders.
-// (Function-scoped constants: the phone init path can call these before this
-// part of the script has run, so no top-level const/let here.)
-var _fqResolvedOpen = _fqResolvedOpen || false;
-function _fqSplit(s) {
-  s = String(s || '').trim();
-  let m = s.match(/^(.*?)\s*\((.*)\)\s*$/);
-  if (m && m[1]) return { head: m[1], note: m[2].trim() };
-  m = s.match(/^(.*?)\s*[;,:—–]\s*(.+)$/);
-  if (m && m[1]) return { head: m[1], note: m[2].trim() };
-  return { head: s, note: '' };
-}
-function _fqStatus(q) { return String(q.status || '').trim().toLowerCase().split(/[\s(]/)[0]; }
-function _fqQuestCard(q) {
-  const s = _fqStatus(q);
-  const cls = ['active', 'threat', 'resolved', 'failed'].includes(s) ? s : 'unknown';
-  const note = q.note || q.notes || '';
-  return `<div class="fq-card fq-quest fq-${cls}">`
-       + `<span class="fq-badge sb-quest-status ${cls}">${_escHtml(q.status || '—')}</span>`
-       + `<span class="fq-name sb-quest-name">${_escHtml(q.name || '—')}</span>`
-       + (note ? `<span class="fq-note">${_escHtml(note)}</span>` : '')
-       + `</div>`;
-}
-function _fqFactionCard(f) {
-  const sp = _fqSplit(f.standing);
-  const s = sp.head.toLowerCase();
-  const cls = ['allied', 'friendly', 'neutral', 'unfriendly', 'suspicious', 'hostile'].includes(s) ? s : 'unknown';
-  const note = [sp.note, f.note || f.notes || f.attitude || ''].filter(Boolean).join(' · ');
-  return `<div class="fq-card fq-faction fq-${cls}">`
-       + `<span class="fq-badge sb-faction-standing ${cls}">${_escHtml(sp.head || '—')}</span>`
-       + `<span class="fq-name sb-faction-name">${_escHtml(f.name || '—')}</span>`
-       + (note ? `<span class="fq-note">${_escHtml(note)}</span>` : '')
-       + `</div>`;
-}
-function _fqQuestsHtml(quests) {
-  const rank = q => ({ threat: 0, active: 1 })[_fqStatus(q)] ?? 2;
-  const isDone = q => ['resolved', 'failed'].includes(_fqStatus(q));
-  const open = quests.map((q, i) => [q, i]).filter(x => !isDone(x[0]))
-                     .sort((a, b) => (rank(a[0]) - rank(b[0])) || a[1] - b[1]).map(x => x[0]);
-  const done = quests.filter(isDone);
-  let html = open.map(_fqQuestCard).join('');
-  if (done.length) {
-    html += `<details class="fq-done"${_fqResolvedOpen ? ' open' : ''} ontoggle="_fqResolvedOpen=this.open">`
-          + `<summary>Resolved (${done.length})</summary>${done.map(_fqQuestCard).join('')}</details>`;
-  }
-  return html;
-}
-function _fqFactionsHtml(factions) { return factions.map(_fqFactionCard).join(''); }
-
+// `var` + guard, like _phoneLive: the phone init can call _renderPhoneLive early.
+var _phoneFqFoldOpen = _phoneFqFoldOpen || false;
 function _renderPhoneLive(stats) {
   if (!document.body.classList.contains('input-only')) return;
   _phoneLive = _phoneLive || { wt: null, factions: null, quests: null };
@@ -9326,39 +9733,15 @@ function _renderPhoneLive(stats) {
       (p.conditions || []).forEach(c => condRows.push(row(c, 'sb-quest-status threat', 'active')));
       if (p.concentration) condRows.push(row(p.concentration, 'sb-quest-status active', 'concentrating'));
     }
+    // Every push rebuilds this block: carry the Resolved fold's open state across.
+    const _fold = live.querySelector('details.fq-done');
+    if (_fold) _phoneFqFoldOpen = _fold.open;
     live.innerHTML =
         section('Conditions', condRows)
       + ((_phoneLive.quests || []).length
-          ? section('Quests', [`<div class="fq-list">${_fqQuestsHtml(_phoneLive.quests)}</div>`]) : '')
+          ? section('Quests', [`<div class="fq-list">${_fqQuestsHtml(_phoneLive.quests, _phoneFqFoldOpen)}</div>`]) : '')
       + ((_phoneLive.factions || []).length
           ? section('Factions', [`<div class="fq-list">${_fqFactionsHtml(_phoneLive.factions)}</div>`]) : '');
-  }
-}
-
-// ── Notes pane (Notes tab) ───────────────────────────────────────────────
-let _phoneNotesMd = null;
-async function _loadPhoneNotes() {
-  const status = document.getElementById('np-status');
-  const bodyEl = document.getElementById('np-body');
-  const pane   = document.getElementById('notes-pane');
-  if (!status || !bodyEl) return;
-  if (_phoneNotesMd === null) status.textContent = 'Loading…';
-  try {
-    const res = await fetch('/journal', { headers: _authHeaders(), cache: 'no-store' });
-    if (_phoneJournalView !== 'notes') return;
-    if (!res.ok) {
-      status.textContent = res.status === 404 ? 'No journal in this campaign yet.' : `Could not load notes (${res.status})`;
-      return;
-    }
-    const md = await res.text();
-    status.textContent = '';
-    if (md === _phoneNotesMd) return;
-    _phoneNotesMd = md;
-    const top = pane.scrollTop;
-    bodyEl.innerHTML = _renderMarkdown(md);
-    pane.scrollTop = top;
-  } catch (e) {
-    status.textContent = `Network error — ${e.message || e}`;
   }
 }
 
@@ -9585,11 +9968,7 @@ async function _loadCharacterSheet() {
   const status = document.getElementById('cp-status');
   const bodyEl = document.getElementById('cp-body');
   if (!status || !bodyEl) return;
-  // Resolve the character: prefer ?char= / ?character=, then localStorage / typed name.
-  const _qpCh = new URLSearchParams(location.search);
-  const ch = (_qpCh.get('char') || _qpCh.get('character')
-              || localStorage.getItem('dnd_player_name')
-              || '').trim();
+  const ch = _phoneCharacter();
   if (!ch) {
     status.textContent = 'No character bound — open with ?char=<Name>';
     bodyEl.innerHTML = '';
@@ -10071,13 +10450,15 @@ function _initDicePad() {
     // Kick off spin animation immediately so the phone feels responsive,
     // then await the authoritative server roll.
     const spinPromise = spin(faces);
+    // Held for the next message unless the DM asked for this roll.
+    const hold = !_activeRequestId && _rollHoldOn();
     let result = null;
     try {
       const res = await fetch('/player-input/dice', {
         method: 'POST',
         headers: _authHeaders(),
         body: JSON.stringify({
-          character, spec, modifier: mod, advantage: adv, label,
+          character, spec, modifier: mod, advantage: adv, label, hold,
           request_id: _activeRequestId || undefined,
         }),
       });
@@ -10106,6 +10487,7 @@ function _initDicePad() {
                      ` &nbsp;→&nbsp; <span class="total">${result.total}</span>` +
                      (result.both ? ` &nbsp;<span style="opacity:.7">(${result.both.join(' / ')} ${result.advantage})</span>` : '');
     if (navigator.vibrate) navigator.vibrate(30);
+    if (hold) _holdRoll(result);
     rollBtn.classList.remove('pulse');
     if (boundEl) {
       // Clear the inline request line once the roll has been resolved.

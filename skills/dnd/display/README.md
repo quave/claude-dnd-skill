@@ -111,6 +111,7 @@ to the sidebar on load.
 | `send.py` | Single pipeline for all display updates — narration, dice, NPC dialogue, stat changes, timed effects |
 | `push_stats.py` | Bulk stat pushes (party load, turn order, world time, factions); `--remove-player NAME` drops one card and leaves the others |
 | `check_input.py` | Drains the player input queue (autorun mode) — called at turn start |
+| `narration_loop.py` | Finds 7-word phrases repeated in two of the DM's last three replies (from `text_log.json`); `check_input.py` and `autorun_wait.py` quote them to the DM as a `[[...]]` directive |
 | `dm_help.py` | One-shot hint fired by the ◈ DM Help button on the display |
 | `audio.py` | Scans narration for SFX triggers; serves synthesized WAV files to browsers |
 | `index.html` | Typewriter rendering, sky canvas, particle system, CSS gradient crossfades |
@@ -170,7 +171,8 @@ The right sidebar tracks each party member in real time:
 - **Concentration** — purple italic label when active
 - **Timed effects** — green pills with live duration: `⧗ Web · 7 rnd` (rounds), `⧗ Disguise Self 1:45` (live countdown), `⧗ Hunter's Mark ∞` (indefinite)
 - **Combat turn order** — initiative tracker with current actor highlighted
-- **Factions** — party standings (Allied → Hostile)
+- **Factions** — one card per faction: the name, and its standing (Allied → Hostile) as a coloured badge and left rule; a note shows under the name
+- **Quests** — one card per quest, the whole name wrapped, its status as a badge and an optional `note` (the next step) under it. Threats come first, then active quests, then any other status; resolved and failed quests fold under **Resolved (n)**, which stays open across updates once opened
 
 Click any character's name to open the **full character sheet modal**: attacks, spells, features, inventory, with SRD lookup links on every spell and feature name.
 
@@ -199,7 +201,7 @@ DNDEND
 
 Append `:conc` to mark as concentration — sets the concentration field and clears any previous concentration spell.
 
-When a round-based effect expires naturally (reaches 0 on turn advance), the display shows an amber expiry block in the feed. Time-based effects expire when the browser countdown hits zero and call `POST /effects/expire` automatically.
+When a round-based effect expires naturally (reaches 0 on turn advance), the display shows an amber expiry block in the feed. Time-based effects expire when the browser countdown hits zero and call `POST /effects/expire` automatically; the first page to call it makes the block. The block is kept in the replay log, so it survives a reconnect, but not in the session tail, so `/dnd load` does not bring it back.
 
 **Headless fallback:** if the display is not running, use `tracker.py effect start/end/tick` — effects persist in `tracker.json` and expiry warnings print to terminal.
 
@@ -207,7 +209,7 @@ When a round-based effect expires naturally (reaches 0 on turn advance), the dis
 
 ### Player input panel (autorun mode)
 
-When autorun is enabled, a collapsible input panel appears at the bottom of the display. Players on any device can submit their action before their turn with a **one-tap send** (no separate stage/ready step), and a status strip tracks the turn — *Your move → Sending… → Sent → ✓ The DM has your move → narrating*. The `✓ The DM has your move` toast fires when the autorun wait (`autorun_wait.py`) actually takes the action off the queue (POST `/queue/consumed`), not just when it's staged. A pie-clock countdown shows the remaining wait window; the queued action is picked up automatically by `check_input.py` at turn start.
+When autorun is enabled, a collapsible input panel appears at the bottom of the display. Players on any device can submit their action before their turn with a **one-tap send** (no separate stage/ready step), and a status strip tracks the turn — *Your move → Sending… → Sent → ✓ The DM has your move → narrating*. The `✓ The DM has your move` toast fires when the autorun wait (`autorun_wait.py`) actually takes the action off the queue (POST `/queue/consumed`), not just when it's staged. A pie-clock countdown shows the remaining wait window; the queued action is picked up automatically by `check_input.py` at turn start. A roll made on the phone's dice pad reaches the DM as `[<Char>] (roll): …`. With **Send with my next message** ticked under the Roll button (the default; remembered per browser), the phone keeps the roll as a chip above the Move box (the newest five, kept across a reload of that tab; the chip's × drops one) and sends it in that player's next move request (`/player-input/stage` with `rolls`), so the rolls reach the queue together with the action, rolls first. A held roll is the phone's text, like the move itself: the display cleans it the same way and doesn't check it against the rolls it made, queues it under the move's character, and takes five at most, each cut to a roll's length (250 characters). While the move waits for other players, a newer move or a skip in its place keeps its rolls, and withdrawing it (`/player-input/unstage`) from the phone that sent it hands them back as chips. Unticked, a roll goes to the queue at once (`/player-input/dice` without `hold`, at most 30 a minute per device) and, under autorun, wakes the wait like a move. A roll that answers a DM's `--dice-request` always goes at once; one for a named request isn't queued, since the request already waits for it. Rolls don't appear in the *Queued* banner. Like a typed action, a roll sent at once is queued only for a party member (its name matched in any case; none before the party is pushed) and, with `DND_REQUIRE_APPROVAL=1`, from an approved device, and its label is cleaned like an action's text, wherever the roll shows: a label like `Stealth (DEX)` reads `Stealth DEX` on the feed too. The queue is appended to, so lines that arrive before the DM drains it are all kept; the PTY wrapper keeps the newest contiguous run that fits its caps.
 
 Device approval defaults to trusting any LAN device; set `DND_REQUIRE_APPROVAL=1` to restore the approve/deny gate.
 
@@ -219,6 +221,8 @@ Enable autorun:
 **Player Settings (phone):** each device has a Settings view with a **Text Size** stepper (per-browser font scaling, anti-FOUC), a **Narration** length slider (250–2500 words → `POST /narration-pref`, surfaced to the DM as a `[[Narration length…]]` directive), and — when the device is bound to a PC — a **Rolls** toggle that flips that character between players-roll and DM-auto-roll (`POST /roll-pref`, surfaced as a `[[<Char> roll mode: …]]` directive). See the main README's [Dice & Roll Handling](../../../README.md#dice--roll-handling).
 
 **Sheet tab (phone):** a phone bound to a character (`?char=<Name>`) shows that character's file (`GET /character/<name>`) as formatted text: headings, bold and italic, bullet and numbered lists, `>` quotes and pipe tables. A character file kept in an [Obsidian](https://obsidian.md) vault renders cleanly too: a leading YAML frontmatter block is dropped, trailing block IDs (` ^some-id`) are hidden, and `[[wikilinks]]` show only their label, as plain dotted-underlined text, never a link (`[[target|label]]` → *label*, `[[target#Heading]]` → *Heading*, `[[folder/target]]` or `[[target#^block]]` → *target*; an embed `![[portrait.png]]` → *portrait.png*). A `|` inside a wikilink doesn't split a table cell, and a callout (`> [!note] Title`) shows as a quote headed *Title*. None of it is required: plain markdown files need no change.
+
+**Notes tab (phone):** the same phone has a Notes tab with that character's notes, `journal/<name>-notes.md` in the campaign folder (`GET /journal/notes/<name>`), found like the sheet: the name as given, then its slugs, keeping letters in any script (`journal/aldric-vane-notes.md`, `journal/zoë-hart-notes.md`). It uses the Sheet tab's markdown rules, reads the file when the tab opens and every 20 seconds while it stays open, and says *No notes yet* until the file exists. In LAN mode the route needs the token, like `/character/<name>`. In localhost mode (no token) it sends no CORS headers and answers only requests addressed to `localhost`, `127.0.0.1` or `[::1]`, so a page from another site can't read it, by CORS or by DNS rebinding; a tunnel to a localhost display gets 403 there, and should use LAN mode. It serves only fixed file names inside the campaign's `journal/` folder: never another campaign file, never a path taken from the request, never through a symlink or junction, and never a pipe or device; a file that is there but can't be read gives a 500. Every Obsidian comment (`%% … %%`, inline or across lines) is stripped before the file leaves the machine; an unclosed `%%` hides the rest of the file. Every `%%` starts or ends a hidden part, even inside code, so don't write `%%` in a journal file except to hide something. The server parses no markdown, so it may hide more than Obsidian's reading view, never less. The shared screen never shows notes, but devices aren't bound to characters, so any device that can open the display can read every character's notes.
 
 ### DM Help button
 
@@ -243,7 +247,24 @@ The Sound Effects toggle in the top-right corner of the display enables/disables
 - Gaps of >1.8 seconds between chunks start a new text block
 - A block is finished (its badge and play button added) 1.8 seconds after its last character is typed, or as soon as an NPC, player or dice block follows it, so the newest block never waits for the next message
 - All previous responses remain visible and scroll naturally
+- On a phone (`?char=<Name>` or `?view=input`) the feed sits on the **Move** tab above the action box and types at
+  72 ms per character, half the desktop default, whatever Type Speed the browser has saved on the full display. Roll
+  and Sheet hide it; back on Move it opens at the newest line, or where the player was if they had scrolled back
 - NPC dialogue renders with an amber border; dice results render in gold inline style; tutor hints render as collapsible parchment blocks
+
+### Desktop (TV) layout
+
+On the full display the narration is a column of reading width, centred between the party
+sidebar and the corner column, under the scene title:
+
+- The column is 27em wide, about 60–65 characters a line, in every skin. It grows with the
+  **Text Size** control; the party sidebar takes the width the column leaves (210–300px).
+- The corner column stacks the world clock, the **Phone** button and the settings, spaced from
+  their measured heights. In the editorial skin the column clears the clock and the launcher rail.
+- The world clock shows `world_time.time` on its own line under the date. A long `date`, `time`
+  or `season` wraps inside the clock instead of widening it over the narration.
+- From 1100px wide, the sidebar, clock and settings text is 1.5× its base size.
+- The phone view (`?view=input`, `?char=`) is unchanged.
 
 ---
 
@@ -254,6 +275,10 @@ The Sound Effects toggle in the top-right corner of the display enables/disables
 - Confirm you're running the DM skill (`/dnd load`) rather than bare `claude`
 - If the display runs on another port, `DND_DISPLAY_PORT` must be set where Claude Code runs too, or `send.py` posts to 5001
 - Check the browser console for SSE connection errors
+
+**Phone stops receiving new narration after the screen locked**
+- The page reopens the stream by itself when it becomes visible after more than 10 seconds hidden, when it is restored from the back/forward cache, and when the network comes back; the replay then rebuilds the feed, and with Auto Narrate on the page reads the narration it missed, oldest first: at most the 5 newest blocks, and only those logged in the last 10 minutes (each block is a paid TTS call); older missed blocks stay on screen, unread
+- Reload the page only if new lines still don't arrive
 
 **Display won't start: the port is taken**
 - `app.log` shows `Address already in use`: another program holds 5001. Set `DND_DISPLAY_PORT` to a free port (see *Port* under Setup)

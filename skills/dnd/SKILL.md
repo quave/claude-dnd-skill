@@ -163,7 +163,7 @@ ${CLAUDE_SKILL_DIR}/                 ← the skill dir (plugin: <plugin>/skills/
   SKILL-secrets.md   ← knowledge registry procedures (load only when used — see Knowledge Registry)
   scripts/           ← dice.py, combat.py, character.py, tracker.py, calendar.py, lookup.py
   data/              ← bundled 5e SRD dataset (dnd5e_srd.json — no download needed; sync via /dm:dnd data sync)
-  templates/         ← blank character-sheet.md, state.md, world.md, npcs.md, session-log.md, companion.md
+  templates/         ← blank character-sheet.md, state.md, world.md, npcs.md, session-log.md, continuity-archive.md, companion.md
   display/           ← Flask SSE display companion (dnd-display-app.py, send.py, push_stats.py, wrapper.py, tts.py)
 (plugin root, two levels up: agents/companion.md — the companion subagent · docs/ setup walkthroughs · dice-server/ optional physical-dice service)
 ```
@@ -174,7 +174,9 @@ inside the plugin (so it survives updates/uninstalls):
 
 ```
 <DATA root>/campaigns/<name>/
+  journal/<character>-notes.md ← player-visible: each player's notes, on their phone (see Player journal)
   state.md / world.md / npcs.md / session-log.md / characters/<name>.md
+  continuity-archive.md  ← only with cold_archive: on; archived session summaries, read on demand
   companions/<name>-log.md ← each companion's own log: one line per turn, in its own words
   companions/<name>.md   ← one sheet per NPC travelling with the party (played by the `companion` subagent)
   secrets.md             ← knowledge registry: who in the fiction knows each secret (DM-only)
@@ -184,6 +186,16 @@ inside the plugin (so it survives updates/uninstalls):
 
 Resolve `~` to the user's home directory. Scripts locate both roots via
 `scripts/paths.py` (`skill_root()` for code, `DND_CAMPAIGN_ROOT` for data).
+
+---
+
+## Player journal
+
+`journal/` in the campaign folder is **player-visible**: the display shows its files on the players' phones. Hidden prep (NPC secrets, unmet characters, future encounters, hidden numbers, DM reasoning) never goes in `journal/`: keep it in `state.md`, `world.md`, `npcs-full.md` or a `dm/` folder. Every character sheet in `characters/` can be read on any phone too, so a secret never goes in a sheet either.
+
+- **A hidden part of a visible file** goes inside an Obsidian comment, `%% … %%`, inline or across lines. The display strips it before the file leaves the machine, and Obsidian's reading view hides it too. An unclosed `%%` hides the rest of the file. Every `%%` starts or ends a hidden part, even inside code, so don't write `%%` in a journal file except to hide something.
+- **Each player's notes** are `journal/<character>-notes.md`, named with the character's slug (`Ann Lee` → `journal/ann-lee-notes.md`), shown on the Notes tab of the phone opened as that character. The file is the player's own: write in it only when that player asks, and only what they ask for. The first time, create it from `${CLAUDE_SKILL_DIR}/templates/character-notes.md`.
+- **Notes are visible to the table.** Any device that can open the display can read every character's notes, so a secret about a PC goes in `dm/` or `state.md → ## DM Notes`, or inside `%% … %%`, never in the notes as plain text.
 
 ---
 
@@ -232,7 +244,8 @@ Once a campaign is loaded, stay in DM mode. Interpret all player messages as in-
   - **First stop:** `state.md → ## Live State Flags` — cover, faction stances, NPC dispositions in compact key-value form. Read this section alone for most recap claims; it is designed to answer them without a full file load.
   - **If the claim isn't in Live State Flags:** read `state.md → ## Current Situation` and `## Recent Events` (targeted offset, not the full file).
   - **For a specific NPC's attitude or goals:** read only that NPC's entry in `npcs-full.md`, not the whole file.
-  - **For a specific past event:** read `state.md → ## Continuity Archive` first; escalate to `session-log.md` only if the archive bullet is insufficient.
+  - **For a specific past event:** read `state.md → ## Continuity Archive` first (with `cold_archive: on` it holds only headings: read that session's entry in `continuity-archive.md`); escalate to `session-log.md` only if the archive bullet is insufficient.
+  - **With `cold_archive: on`:** before a recap, and when an NPC or place tagged `(archive: S4, S9)` enters the scene, first read those sessions in `continuity-archive.md`.
   - **For PC sheet facts:** read `characters/<PC>.md`.
   - **For predefined-story detail (imported campaigns):** re-read the current chapter's `source/<id>.md`, never a compacted recollection of it — a flattened summary of published boxed text or a stat block is exactly the kind of detail compaction corrupts. For a broader-arc question, read `arc.md`; for a location/quest, `world-nodes.md`.
 
@@ -287,6 +300,10 @@ Read `## Campaign Arc` at every session load alongside `## DM Style Notes`. The 
 At the start of each turn, run `check_input.py` before processing the player's message. If it prints output, use those queued actions as part of (or all of) the player's action this turn. Empty output means no queued input — proceed normally. This is how the display companion's party input panel feeds into the session.
 
 A line wrapped in double brackets — e.g. `[[Narration length for this turn: aim for ~250 words…]]` — is **not** a player action; it is a directive from the display's Narration slider. Treat it as a hard length budget for **this turn's** narration: write to roughly that word count, trimming description and pacing to fit, and never pad to reach it. The remaining `[Char]: …` lines are the actual player actions. (If the only thing returned is the `[[…]]` directive with no action lines, treat it as no player input.)
+
+A `[[Your last replies repeated these lines almost word for word: …]]` directive quotes phrases that appeared in at least two of your last three replies (`display/narration_loop.py`, read from the display's log). Do not write those lines again and do not reword them; this turn the scene moves, and an NPC's catchphrase is said once in a scene. It comes every turn the repeat is still in the last three replies, with or without queued moves.
+
+A line `[<Char>] (roll): <text>` is a roll that player made on their own device without a `--dice-request`, e.g. `[Aldric] (roll): Aldric rolls 1d20+3: [14] +3 = 17 — Perception`. With the phone's **Send with my next message** box ticked (the default), the roll comes just before that player's next action, in the same turn; unticked, it comes at once, and under autorun it wakes the wait like an action. If it answers something in play (the action it came with, a check the player announced, a roll you asked for out loud), resolve it as that roll; if not, ask what it was for before you use it. When you need a roll under autorun, ask for it with `send.py --dice-request`, not out loud: a roll asked for out loud may stay on the phone until the player's next message, while a requested one always comes at once. A roll you prescribed for named characters is never queued: it reaches you through that request's `--wait`. One for a `--character any` request, which `--wait` can't track, comes as a `(roll)` line: resolve it as the roll you asked for.
 
 **Autorun / taxi mode** (`autorun: true` in `state.md → ## Session Flags`):
 
@@ -433,6 +450,18 @@ g. push_stats.py --turn-current  ← advance turn pointer (still separate — no
 ```
 Step (f) is the most commonly missed. Every narration block must be sent.
 **A hit you narrate is a hit you rolled.** Never describe an enemy's blow landing on a PC without its damage roll in step (b) and the PC's new HP in step (f). A wound written into the prose with no number leaves the sheet, the display and the next death save all wrong.
+**A reaction comes before the hit it changes.** Enemy turns are resolved inside your reply, so a player never gets a moment to react unless you make one. When a player readies a reaction, in any words and any language ("if the wolf would hit me I cast Shield"), note it on a `Readied:` line under `## Active Combat` (`Readied: Mira (Shield)`) and keep it for the whole fight. Before you narrate an enemy hit or spell that a readied reaction would change, apply it, in the roll line and in the prose, spend what it costs, and say so. One reaction per character per round. With `roll_mode: players`, a PC who has a reaction that would change a hit but hasn't readied it is offered it once ("The bite totals 14 against your AC 12. Cast Shield?") and you wait for the answer.
+
+| Reaction | Trigger | Effect |
+|---|---|---|
+| Shield (1st-level slot) | Hit by an attack | AC +5 until the start of their next turn: a total from AC to AC+4 that isn't a natural 20 misses, and so does every later attack this round under the raised AC |
+| Counterspell (3rd-level slot or higher) | A creature within 60 ft casts a spell | 2014: a spell of the slot's level or lower fails; a higher one fails only on the caster's check, d20 + spellcasting modifier vs DC 10 + the spell's level. 2024: the caster makes a CON save against the PC's spell save DC; on a fail the spell does nothing and the caster keeps its slot |
+| Hellish Rebuke (1st-level slot) | Damaged by a creature it can see | That creature makes a DEX save against the spell save DC: 2d10 fire, +1d10 per slot level above 1st, half on a save |
+| Uncanny Dodge (Rogue) | Hit by an attacker it can see | The attack's damage is halved |
+| Deflect Missiles (2014, Monk) / Deflect Attacks (2024) | Hit by a ranged weapon attack (2014) / an attack (2024) | Damage reduced by 1d10 + DEX modifier + Monk level |
+| Feather Fall (1st-level slot) / Slow Fall (Monk) | Falling | Feather Fall: up to five falling creatures drop 60 ft a round and take no falling damage. Slow Fall: 5 × Monk level less falling damage |
+
+Spell save DC is 8 + proficiency bonus + spellcasting modifier.
 Step (g) uses `push_stats.py --turn-current` directly because it has no narration to bundle with.
 `tracker.py effect tick` is the headless fallback — it fires regardless of whether the display is running.
 

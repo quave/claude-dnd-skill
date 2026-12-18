@@ -11,6 +11,17 @@ Versions before **1.6.0** are reconstructed retroactively from git history; the 
 ## [Unreleased]
 
 ### Added
+- **A reaction comes before the hit it changes.** Enemy turns are resolved inside the DM's reply, so a player who
+  said "if the wolf would hit me I cast Shield" never got a moment to cast it. A reaction a player readies, in any
+  words, now goes on a `Readied:` line under `## Active Combat` for the fight, and the DM applies it before
+  narrating the hit or spell it would change. With `roll_mode: players` an unreadied reaction that would change a hit
+  is offered once. SKILL.md gives the numbers for Shield, Counterspell (2014 and 2024), Hellish Rebuke, Uncanny Dodge,
+  Deflect Missiles / Deflect Attacks, Feather Fall and Slow Fall.
+- **The DM is told which lines it keeps repeating.** A model shown its own recent replies re-describes the same
+  scene: the same gesture, the same smell, the same NPC line, reply after reply. `display/narration_loop.py` reads
+  the display's log, finds 7-word phrases that appear in two of the DM's last three replies, and `check_input.py`
+  and `autorun_wait.py` quote them at the start of the next turn as a `[[Your last replies repeated these lines…]]`
+  directive, which `SKILL.md` tells the DM to honor. It works in any language and needs no model.
 - **Knowledge registry: NPCs only know what they have actually learned.** A new per-campaign `secrets.md`
   (from `templates/secrets.md`) records who in the fiction knows each sensitive fact (and how and when they
   learned it), who only suspects it, who must not learn it, and the **cover** everyone else perceives
@@ -33,8 +44,64 @@ Versions before **1.6.0** are reconstructed retroactively from git history; the 
   everything after the last `— sheet updated` line, plus any line still held, and the end-of-session journal takes
   it in and moves that line. The DM adds nothing to a line (never the companion's private thoughts, never DM
   knowledge), and out-of-character `companion ask` replies are not logged.
+- **Each player's notes on their phone.** A phone opened as a character (`?char=<Name>`) has a new **Notes** tab
+  with that character's notes, `journal/<name>-notes.md` in the campaign folder, found like the sheet (the name as
+  given, then its slugs) and rendered like it; it reads the file again every 20 seconds while it is open. The file
+  belongs to the player: the DM writes in it only when that player asks, starting from the new
+  `templates/character-notes.md` (SKILL.md → *Player journal*), and `/dm:dnd new` creates `journal/`. Visibility is
+  a folder rule: the display serves only fixed file names inside `journal/` (`GET /journal/notes/<name>`,
+  token-checked in LAN mode), never another campaign file, a path taken from the request, a link or a pipe, and
+  strips every Obsidian comment (`%% … %%`) before the file leaves the machine; an unclosed `%%` hides the rest of
+  the file. Every `%%` starts or ends a hidden part, even inside code, so don't write `%%` in a journal file except
+  to hide something. A file with a byte order mark (UTF-8, UTF-16 or UTF-32) is decoded by it, and Windows line
+  endings arrive as `\n`; a file without a mark that holds a NUL byte (UTF-16 saved without one) is refused, never
+  served, since nothing in it could be hidden. The route sends no CORS headers, and in localhost mode answers only requests addressed to `localhost`,
+  `127.0.0.1` or `[::1]`, against DNS rebinding. Notes never show on the shared screen. The name lookup, shared with
+  the Sheet tab, now keeps letters and marks in any script (`李明`, `किरण`, and `Zoë Hart` no longer reads as
+  `Zo Hart`). `npc_rename.py --type pc` renames inside the players' notes and moves the PC's notes file with the
+  character, never over notes already kept under the new name.
+- **Spells can carry their own description.** A sheet's `cantrips` and `prepared` items may be objects,
+  `{"name", "level", "desc"}`, as well as names. The sheet shows the spell's level, and clicking the spell
+  shows the pushed description, as plain text, instead of the SRD lookup, so a homebrew spell, or one the
+  bundled dataset lacks, no longer opens on "not in the local dataset". Plain names work as before. The
+  load step's push example listed prepared spells under `level1`, a key the sheet never showed; it now says
+  `prepared`. `build_supplemental.py` reads the object form in a character file and fetches nothing for a
+  spell that has its own description.
+- **The phone shows the story above the Move input.** A phone (`?char=<Name>` or `?view=input`) hid the
+  narration feed, so a player saw only the action box and had to look up at the shared screen to read what
+  happened. The Move tab now holds the feed above the action box, typing at 72 ms per character, half the
+  desktop default, so it stays readable on a small screen (a Type Speed saved on the full display doesn't apply
+  there). A dice result or NPC line sent right behind the narration waits as long, in characters typed, as on
+  the desktop before it cuts in. Roll and Sheet hide the feed, together with its "New ↓" pill; back on Move it
+  opens at the newest line, or where the player was if they had scrolled back. The action box grows with a long
+  move, up to 30% of the screen, and the feed keeps its newest line in view as it gets shorter. In the Editorial
+  skin the feed sits on the reading canvas, since its light theme's ink matches the dark phone chrome. The
+  TV/desktop view is unchanged.
+
+### Changed
+- **Quests and factions show as cards in the party sidebar.** Each row was cut off with an ellipsis at the
+  sidebar's width, and quests stayed in the order pushed, so a resolved quest sat between live ones. Each
+  quest and faction is now a card whose whole name wraps, with its status or standing as a coloured badge
+  and left rule. Threats come first, then active quests; resolved and failed quests fold under
+  **Resolved (n)**, which stays open across updates once opened. A quest or faction may carry an optional
+  `note` (a quest's next step), shown under the name; a standing such as `"Suspicious (since the dock fire)"`
+  or a status such as `"Resolved: bell returned"` keeps its colour and shows the rest as that note. The `/stats`
+  format is unchanged; the `push_stats.py --help` text and `SKILL-scripts.md` show the note.
+- **The desktop (TV) display reads in a column.** The narration ran about 95 characters a line
+  between the party sidebar and the settings, set off-centre; the editorial skin ran wider still.
+  It is now a 27em column (about 60–65 characters) centred between the sidebar and the corner
+  column in every skin, and it follows Text Size. The corner column stacks the clock, the Phone
+  button and the settings from their measured heights, so a taller clock no longer runs into them.
+  The clock shows the time of day under the date, and a long date, time or season wraps inside it
+  instead of widening it over the text. From 1100px wide the sidebar, clock and settings text is 1.5× larger.
+  In the editorial skin the newest narration no longer scrolls off the top: the closed input drawer
+  had reserved a screen's height under it. The phone view is unchanged.
 
 ### Fixed
+- **A combatant who starts a fight hurt keeps its maximum HP.** `combat.py init` set every combatant's `max_hp`
+  to its current `hp`, so anyone who entered a fight wounded (a character, or a creature hit before initiative
+  was rolled) showed on the tracker as full: 5/5 instead of 5/12. A `max_hp` given in the JSON is now kept, and
+  `hp` is the maximum only when there is none. `/dm:dnd combat start` and `SKILL-scripts.md` say to pass it.
 - **Narration audio could lock a player out of sending a move.** `/tts` counted against the same 20-requests-per-minute
   bucket as a device's own writes (`/player-input/stage`, `/player-input/ready`, the preference routes), so a phone
   that played twenty narration clips in a minute, or caught up on a scene with Auto Narrate, had its next move
@@ -48,6 +115,21 @@ Versions before **1.6.0** are reconstructed retroactively from git history; the 
   `[autorun] superseded by another DM loop` to stderr and exits 3, and `SKILL.md` tells the DM to stop
   the wait and tell the player instead of restarting it. A replaced wait also leaves the queued action
   and the waiting indicator to the newer wait instead of taking the action or hiding the countdown.
+- **Every reconnect added another copy of the transcript, and a sleeping phone stopped receiving narration.** Each
+  connection to `/stream` starts with a replay of recent history, and the page appended it to what it already
+  showed, so a server restart or a dropped connection doubled the feed. The replay now replaces the feed and stops
+  any reveal or held block from before. With Auto Narrate on, a replay also asked `/tts` for every replayed block at
+  once, and only the last one played. Every logged line now carries an `id` that only grows, and the page remembers
+  the newest one it showed: a freshly opened page reads none of the replay, and a page that reconnects reads only
+  the narration that arrived while its stream was down, one block after another: at most the 5 newest blocks, and only
+  those logged in the last 10 minutes, as each is a paid TTS call. Lines also keep the time they were logged, and the
+  replay carries the server's clock to measure it. Effect-expired cards are now logged too (not in the session tail,
+  and DM help doesn't count them as scene), so they survive the rebuild, and two pages whose countdowns end together
+  make one card. `/stream` sends its replay even
+  when the log is empty, so a page that slept through a `/clear` drops the old feed. A phone that slept could keep a
+  stream that looked open but received nothing, so the page now reopens it when it becomes visible after more than
+  10 seconds hidden, on a back/forward-cache restore and when the network comes back. `/stream` also stops setting
+  `Transfer-Encoding: chunked` itself, which the server already adds, so the header is no longer sent twice.
 
 ## [2.9.0] — 2026-12-17 — Narration that stays on screen, settings that stick, and a date line that finally posts
 
@@ -86,6 +168,20 @@ after `calendar.py` moves time, and a dice request made with `--wait` gives up a
   Its runs now post to a throwaway stub server, and `tests/__init__.py` points every script the suite
   runs (`tracker.py` and `calendar.py` push through `push_stats.py` and `send.py`) at an unused port,
   whatever `DND_DISPLAY_PORT` the user has set.
+- **Opt-in cold archive: `/dm:dnd cold-archive on|off`.** `/dm:dnd load` reads `state.md` in full, and every
+  archived session adds its 3–5 bullet summary to `state.md → ## Continuity Archive`, so the load grows with the
+  campaign. That archive is the DM's long memory, so it stays where it is by default. A table that would rather
+  trade some recall for a lighter load can turn on `cold_archive: on` (in `## Session Flags`, like `autosave`):
+  the summaries move word for word to `continuity-archive.md`, read only when a past event comes up, and
+  `state.md` keeps one `### Session N — date — label` heading per archived session as an index; each NPC row in
+  `npcs.md` and place in `world.md` that an entry names, or links (`[[Name|alias]]`), is tagged `(archive: S4, S9)`.
+  Turning it on
+  backs up `state.md` first and merges into an existing file instead of overwriting it; `/dm:dnd save` keeps the
+  index current; turning it off moves the summaries back and keeps the file as a backup. New script
+  `migrate_continuity_archive.py` (`--on`, `--off`, `--check`, `--yes`) and template
+  `templates/continuity-archive.md`; `--check` also names untagged NPC rows whose role an entry uses, so the alias
+  can be linked. `campaign_search.py` searches the file by default (key `continuity`) and
+  `npc_rename.py` renames in it. Off, nothing changes.
 
 ### Fixed
 - **The Gemini API key no longer travels in the request URL.** `tts.py` called
@@ -156,6 +252,25 @@ after `calendar.py` moves time, and a dice request made with `--wait` gives up a
   cancel is still printed. `--wait` exits 2 whenever a roll is missing, also when the request was cancelled
   elsewhere or lost in a display restart, where it used to report success. The default `--wait-timeout` is 100 s
   instead of 120 s: an agent's shell tool commonly stops a command at 120 s, before the wait could cancel.
+- **A roll made on a phone reaches the DM.** `/player-input/dice` put the roll on the display but not in
+  `.input_queue`, which is all `check_input.py` and `autorun_wait.py` read, so an unprompted roll never reached
+  the DM's turn loop. It now reaches it as `[<Char>] (roll): <text>`. The phone's dice pad has a **Send with my
+  next message** box, ticked by default and remembered per browser: ticked, the phone keeps the roll as a chip
+  above the Move box (the newest five, kept across a reload of that tab; the chip's × drops one) and sends it with that
+  player's next move, in the same request, so the DM gets the roll just before the action instead of a turn about
+  the roll alone. Unticked, the roll is queued at once, at most 30 a minute per device, in a bucket apart from
+  moves. A roll that answers a `--dice-request` always goes at once; one for a named request isn't queued, since
+  the DM gets it through the request. A held roll is the phone's text, like the move itself: the display cleans
+  it the same way and doesn't check it against the rolls it made, queues it under the move's character, and takes
+  five at most, each cut to 250 characters. A move replaced before it fires keeps its rolls, and one withdrawn (`/player-input/unstage`) from
+  the phone that sent it hands them back. Like a typed action, a roll sent at once is queued only for a party
+  member whose name passes a typed action's check (matched in any case, written with the party's spelling; none
+  before the party is pushed) and, with `DND_REQUIRE_APPROVAL=1`, from an approved device, and its label is
+  cleaned exactly like an action's text (no shell metacharacters, line breaks or bidi marks), where it is read,
+  so the feed and `--wait` results carry it too: `Stealth (DEX)` shows as `Stealth DEX`. The queue is appended to instead of
+  overwritten, so lines that land before the DM drains it are all kept, and the file never exists without its
+  lines: a new queue is written aside and moved into place. The PTY wrapper (`wrapper.py`) accepts a roll's line,
+  and past its caps keeps the newest contiguous run that fits instead of dropping the whole queue.
 
 ## [2.8.0] — 2026-12-12 — Fights that end, the fallen that stay down, and narration audio past Google's December cutoff
 
