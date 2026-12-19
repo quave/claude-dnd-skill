@@ -382,11 +382,12 @@ def synthesize_strict(
     except urllib.error.HTTPError as e:
         snippet = ""
         try:
-            snippet = e.read().decode("utf-8", errors="replace")[:200]
+            snippet = e.read().decode("utf-8", errors="replace")
         except Exception:
             pass
-        # Fork: an error body can echo the key back; never repeat it.
-        raise TtsError(f"http {e.code}: {snippet.replace(key, '***')}") from e
+        # Fork: an error body can echo the key back; never repeat it. Masked
+        # before the cut to 200 characters, so a key across the cut is whole.
+        raise TtsError(f"http {e.code}: {snippet.replace(key, '***')[:200]}") from e
     except urllib.error.URLError as e:
         raise TtsError(f"network: {e.reason}") from e
     except Exception as e:

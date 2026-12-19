@@ -560,6 +560,20 @@ class GeminiTests(_Scratch):
         self.assertIn("http 400", str(cm.exception))
         self.assertNotIn("test-key", str(cm.exception))
 
+    def test_a_key_cut_off_by_the_snippet_length_does_not_leak_its_start(self):
+        key = "AIzaLongKey-0123456789-abcdefghij"
+        body = ("x" * 190 + key + " is not valid").encode()   # the key runs across character 200
+
+        def echo(req, timeout=None):
+            raise urllib.error.HTTPError(req.full_url, 400, "Bad Request", email.message.Message(),
+                                         io.BytesIO(body))
+        with mock.patch.dict(os.environ, {"DND_TTS_KEY": key}), \
+                mock.patch.object(self.tts.urllib.request, "urlopen", echo):
+            with self.assertRaises(self.tts.TtsError) as cm:
+                self.tts.synthesize_strict("The door creaks open.", "Kore")
+        self.assertNotIn(key[:8], str(cm.exception))
+        self.assertIn("***", str(cm.exception))
+
     def test_key_source_and_status(self):
         self.assertEqual(self.tts.key_source(), "env:DND_TTS_KEY")
         self.assertFalse(self.tts.key_missing())
