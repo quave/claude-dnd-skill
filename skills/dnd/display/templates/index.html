@@ -3899,7 +3899,16 @@
      The idle "Your move" hint and the queue line are hidden, the turn status is a
      small plain line, Stage is half height, Full Display sits beside
      it at the same height, and the vertical padding is trimmed. */
-  body.input-only #phone-status.ps-compose{ display:none; }
+  /* The idle hint is collapsed, not display:none: it keeps its place in the
+     column, where upstream's feed test measures from it. Its negative margin
+     (and the empty queue's) gives back the 4px gap a section of no height
+     would add. The "New" pill's top margin is the feed's 40px plus this
+     block's 4px gap (upstream's rule, further down, assumes its own 9px), so
+     the next section stays one gap below the feed. */
+  body.input-only #phone-status.ps-compose{
+    visibility:hidden; height:0; overflow:hidden; margin:0 0 -4px; padding:0; border:0; }
+  body.input-only #staged-queue:empty{ margin-bottom:-4px; }
+  html body.input-only #input-body #new-content-pill{ margin-top:-44px; }
   body.input-only #phone-status,
   body.input-only #phone-status.ps-sent{
     margin:0; padding:0; border:none; border-radius:0; background:none;
