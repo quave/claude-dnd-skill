@@ -6457,7 +6457,7 @@ function _buildPlayerCard(p, solo) {
   // Direct listener — belt-and-suspenders alongside the delegated sidebar listener
   card.addEventListener('click', function(e) {
     e.stopPropagation();
-    openSheet(p.name);
+    _openSheetWithFile(p.name);
   });
 
   return card;
@@ -6475,11 +6475,21 @@ let _openSheetName = null;
 
 // Sheet union: the desktop modal and the phone Sheet tab both show the
 // structured sheet (from stat pushes) AND the full character file (markdown).
-function openSheet(name) {
-  _openSheetName = name;
-  const content = document.getElementById('sheet-content');
-  if (!_fillSheet(name, content, true)) return;
-  _appendCharacterFile(name, content);
+// Sheet union (fork). openSheet() below is upstream's function and renders
+// the whole structured sheet; upstream's tests run it on its own, so it must
+// not need anything from here. Two additions use it:
+//   _fillSheet(name, el)      the same sheet into another element (the
+//                             phone's Sheet tab), without opening the modal;
+//   _openSheetWithFile(name)  what a party card's click calls: the modal,
+//                             then the character file below it.
+function _fillSheet(name, content) {
+  openSheet.into = content;
+  try { return openSheet(name) === true; } finally { openSheet.into = null; }
+}
+
+function _openSheetWithFile(name) {
+  if (openSheet(name) !== true) return;
+  _appendCharacterFile(name, document.getElementById('sheet-content'));
 }
 
 async function _appendCharacterFile(name, content) {
@@ -6499,7 +6509,9 @@ async function _appendCharacterFile(name, content) {
   }
 }
 
-function _fillSheet(name, content, isModal) {
+function openSheet(name) {
+  const into = openSheet.into;   // fork: set by _fillSheet(), see above
+  if (!into) _openSheetName = name;
   const p = _playerData[name];
   if (!p) {
     console.warn(
@@ -6509,6 +6521,7 @@ function _fillSheet(name, content, isModal) {
     );
     return false;
   }
+  const content = into || document.getElementById('sheet-content');
   content.innerHTML = '';
 
   // Class icon in sheet panel top-right (clean up previous if any)
@@ -6781,7 +6794,7 @@ function _fillSheet(name, content, isModal) {
     content.appendChild(noData);
   }
 
-  if (isModal) {
+  if (!into) {
     document.getElementById('sheet-modal').classList.add('open');
     document.getElementById('sheet-panel').scrollTop = 0;
   }
@@ -6944,7 +6957,7 @@ document.getElementById('sidebar').addEventListener('click', function(e) {
     return;
   }
   const card = e.target.closest('.sb-player[data-player-name]');
-  if (card) openSheet(card.dataset.playerName);
+  if (card) _openSheetWithFile(card.dataset.playerName);
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') closeSheet();
@@ -10001,7 +10014,7 @@ async function _loadCharacterSheet() {
       const st = document.createElement('div');
       st.className = 'cp-struct';
       st.dataset.playerName = key;   // lets the SRD tap handler resolve level
-      if (_fillSheet(key, st, false)) {
+      if (_fillSheet(key, st)) {
         const hr = document.createElement('div');
         hr.className = 'sm-section-title';
         hr.textContent = 'Character file';
