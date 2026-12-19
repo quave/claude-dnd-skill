@@ -2196,8 +2196,9 @@ def tts_synthesize():
     Failures: 503 (no key / module unavailable; X-TTS-Reason: kokoro down when
     the local Kokoro server is not running), 400 (bad input), 502 (upstream),
     429 (X-TTS-Reason: rate, over 60 clips a minute from one address or 300
-    from loopback, in its own bucket; or quota). Audio is cached on disk
-    (tts.py), so replays/reloads are instant and spend no Gemini quota.
+    from loopback, in its own bucket). Audio is cached on disk (tts.py), so
+    replays/reloads are instant and spend no quota. Gemini is upstream's
+    path: every failure of it is 502 "upstream".
     AssemblyAI answers with its own short X-TTS-Reason (tts.py TtsError.reason):
     503 "assemblyai key missing" / "key rejected" / "unreachable", 429 "quota" /
     "rate limit" / "daily cap reached (N of M characters)", 502 "error <code>".
@@ -2241,11 +2242,6 @@ def tts_synthesize():
         if kind == "down":
             return Response("Kokoro TTS server is not running", status=503,
                             headers={"X-TTS-Reason": "kokoro down"})
-        if kind == "quota":
-            return Response(
-                "TTS quota exhausted for all models", status=429,
-                headers={"X-TTS-Reason": "quota",
-                         "Retry-After": str(getattr(e, "retry_after", 0) or 60)})
         return Response(f"TTS upstream: {e}", status=502,
                         headers={"X-TTS-Reason": "upstream"})
     spend = ""

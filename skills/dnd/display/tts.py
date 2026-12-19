@@ -1,37 +1,41 @@
-"""Narrator TTS: local Kokoro server (default), AssemblyAI, or Gemini Flash TTS (dormant).
+"""Narrator TTS via Gemini Flash TTS (Google AI Studio API key).
 
-Server-side wrapper called by /tts in dnd-display-app.py. The backend is
-DND_TTS_BACKEND: "kokoro" (default), "assemblyai" or "gemini". No automatic
-fallback between backends.
-
-kokoro: POSTs to the local Kokoro server (roleplay/tts-server/server.py,
-DND_KOKORO_URL, default http://127.0.0.1:8765). No API key, no quota. An
-optional `## Pronunciation` table (| Name | IPA |) in the campaign's world.md
-rewrites names to Kokoro's `[Name](/IPA/)` markup before synthesis.
-
-assemblyai: one-shot POST to AssemblyAI's /v1/speech (DND_ASSEMBLYAI_URL,
-default https://tts.us.assemblyai.com). Key from the ASSEMBLYAI_API_KEY env var,
-then ~/.config/claude-dnd/assemblyai.key; it only ever goes into the
-Authorization header. Billed per character: a per-day count lives in
-tts-usage.json beside the cache, with a soft cap (DND_ASSEMBLYAI_DAILY_CHARS,
-default 60000, 0 = off) checked after the cache lookup. Names are respelled from
-the `Say` column of the `## Pronunciation` table (no IPA/SSML on this service).
-
-gemini: reads the API key from DND_TTS_KEY env var → GEMINI_API_KEY env var →
-~/.config/claude-dnd/tts.key (in that order).
-
-Returns None on any failure so the caller can silently degrade to text-only
-narration.
+Server-side wrapper called by /tts in dnd-display-app.py. Reads the API key
+from DND_TTS_KEY env var → GEMINI_API_KEY env var → ~/.config/claude-dnd/tts.key
+(in that order). Returns None on any failure so the caller can silently
+degrade to text-only narration.
 
 stdlib only — no requests, no google-cloud-sdk, no dependencies.
 Setup walkthrough: docs/SKILL-tts.md.
 
-Synthesized clips are cached on disk (both backends), keyed by a hash of
-(backend or model, voice, style, text), so replaying a block plays the saved
-clip. Default location <runtime>/tts-cache (DND_TTS_CACHE_DIR moves it);
-bounded by DND_TTS_CACHE_MB (default 200), oldest clips evicted first.
-(Upstream v2.7.0 added a Gemini-only cache with the same purpose; this
-fork keeps its own, which predates it and also covers Kokoro.)
+Synthesized clips are cached on disk, keyed by a hash of (voice, model,
+text), so replaying a block plays the saved clip instead of spending the
+user's Gemini quota on the same request again. The cache is bounded
+(DND_TTS_CACHE_MB, default 64) and evicts least-recently-played clips.
+DND_TTS_CACHE_DIR moves it; DND_TTS_CACHE_MB=0 turns it off.
+
+Fork (pale-tithe)
+=================
+This file is upstream's, plus two more backends chosen with DND_TTS_BACKEND:
+"kokoro" (this fork's default), "assemblyai" or "gemini". There is no
+automatic fallback between backends. The Gemini path and the clip cache are
+upstream's code, untouched; the cache serves all three backends, and its
+default bound here is 200 MB. Everything else the fork adds sits in the two
+sections marked "Fork", so an upstream merge stays small.
+
+kokoro: POSTs to a local Kokoro server (DND_KOKORO_URL, default
+http://127.0.0.1:8765). No API key, no quota. An optional `## Pronunciation`
+table (| Name | IPA | Say |) in the campaign's world.md rewrites names to
+Kokoro's `[Name](/IPA/)` markup before synthesis.
+
+assemblyai: one buffered POST to AssemblyAI's /v1/speech (DND_ASSEMBLYAI_URL,
+default https://tts.us.assemblyai.com). Key from the ASSEMBLYAI_API_KEY env
+var, then ~/.config/claude-dnd/assemblyai.key; it only ever goes into the
+Authorization header. Billed per character: a per-day count lives in
+tts-usage.json in the runtime folder (beside the cache when DND_TTS_CACHE_DIR
+moves it), with a soft cap (DND_ASSEMBLYAI_DAILY_CHARS, default 60000, 0 =
+off) checked after the cache lookup. Names are respelled from the `Say` column
+of the `## Pronunciation` table (the service takes no IPA or SSML).
 """
 
 from __future__ import annotations
@@ -50,37 +54,50 @@ from pathlib import Path
 from typing import Optional
 
 try:
-    import fcntl   # POSIX: lock the usage file across processes
+    import fcntl   # POSIX: lock the AssemblyAI usage file across processes
 except ImportError:
     fcntl = None   # type: ignore
 
 # ── Configuration ───────────────────────────────────────────────────────────
 
-# Ordered fallback list. On a 429 quota error (or another upstream failure)
-# the next model is tried; a quota-exhausted model is skipped until its
-# server-supplied retryDelay passes. Probed 2026-11-23 on a FREE-TIER key:
-# every model = 10 requests/day (GenerateRequestsPerDayPerProjectPerModel-
-# FreeTier), 2.5-pro = no free tier. 3.1-preview honours STYLE_PROMPT and
-# returns L16 24 kHz; the 3.8 models READ ANY STYLE PREFIX ALOUD (a 1-word
-# line became ~23 s), so they get plain text (see _NO_STYLE_PREFIXES) and
-# return audio/wav. Override with DND_TTS_MODELS="model-a,model-b".
-GEMINI_TTS_MODELS = [
-    m.strip() for m in (os.environ.get("DND_TTS_MODELS") or "").split(",") if m.strip()
-] or [
-    "gemini-3.1-flash-tts-preview",
-    "gemini-3.8-flash-tts",
-    "gemini-3.8-flash-lite-tts",
-    "gemini-2.5-flash-preview-tts",
-]
-GEMINI_TTS_MODEL = GEMINI_TTS_MODELS[0]   # kept for backwards compat / CLI
-_GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta/models/"
-GEMINI_TTS_URL = f"{_GEMINI_BASE}{GEMINI_TTS_MODEL}:generateContent"
+GEMINI_TTS_MODEL = "gemini-3.8-flash-tts"
+GEMINI_TTS_URL = (
+    f"https://generativelanguage.googleapis.com/v1beta/models/"
+    f"{GEMINI_TTS_MODEL}:generateContent"
+)
+
+KEY_FILE = Path.home() / ".config" / "claude-dnd" / "tts.key"
+
+# Curated 9-voice catalog. The full Gemini API exposes 30 voices; this
+# subset keeps the per-block dropdown scannable. Extend VALID_VOICES and
+# the matching arrays in display/templates/index.html if you want the
+# full catalog.
+VALID_VOICES = frozenset({
+    # Male
+    "Charon", "Enceladus", "Fenrir", "Umbriel",
+    # Female
+    "Aoede", "Gacrux", "Kore", "Vindemiatrix", "Zephyr",
+})
+DEFAULT_VOICE = "Enceladus"
+
+# Gemini Flash TTS responses degrade in latency past this point and may
+# truncate. Bigger blocks should be chunked by the caller; the narration
+# path naturally chunks at block flush.
+MAX_TEXT_CHARS = 2000
+
+# Request timeout — Gemini Flash TTS typical latency is 1-3s; we give it
+# substantial headroom for cold-start or transient slowness.
+DEFAULT_TIMEOUT = 30.0
+
+
+# ── Fork: backend switch and voices ─────────────────────────────────────────
 
 SAMPLE_RATE = 24000   # the browser player expects L16 mono @ 24 kHz
 
 BACKEND = (os.environ.get("DND_TTS_BACKEND") or "kokoro").strip().lower()
 if BACKEND not in ("kokoro", "gemini", "assemblyai"):
     BACKEND = "kokoro"
+
 KOKORO_URL = (os.environ.get("DND_KOKORO_URL") or
               f"http://127.0.0.1:{os.environ.get('DND_KOKORO_PORT', '8765')}").rstrip("/")
 KOKORO_TIMEOUT = 120.0   # a 2000-char block takes a few seconds warm; calls queue
@@ -91,19 +108,12 @@ ASSEMBLYAI_MODEL = "assemblyai-tts-1-1"   # pinned: the API's default may change
 ASSEMBLYAI_TIMEOUT = 120.0                # buffered clip: nothing arrives until it is done
 ASSEMBLYAI_DAILY_CHARS = 60000            # soft cap per local day; env overrides, 0 = off
 
-# On-disk audio cache: replays and page reloads cost no quota.
-CACHE_MAX_BYTES = int(os.environ.get("DND_TTS_CACHE_MB", "200")) * 1024 * 1024
-
-KEY_FILE = Path.home() / ".config" / "claude-dnd" / "tts.key"
 ASSEMBLYAI_KEY_FILE = Path.home() / ".config" / "claude-dnd" / "assemblyai.key"
 
-# Curated 9-voice catalog. The full Gemini API exposes 30 voices; this
-# subset keeps the per-block dropdown scannable. Extend VALID_VOICES and
-# the matching arrays in display/templates/index.html if you want the
-# full catalog.
+# The page's voice menu lists the active backend's voices by gender
+# (VOICES_FEMALE / VOICES_MALE). Gemini's are upstream's VALID_VOICES above.
 GEMINI_VOICES_MALE = ["Charon", "Enceladus", "Fenrir", "Umbriel"]
 GEMINI_VOICES_FEMALE = ["Aoede", "Gacrux", "Kore", "Vindemiatrix", "Zephyr"]
-GEMINI_DEFAULT_VOICE = "Enceladus"
 
 # Kokoro voices served by tts-server/server.py (keep its VOICES in sync).
 KOKORO_VOICES_FEMALE = ["af_kore", "af_heart", "af_bella", "bf_emma", "bf_isabella"]
@@ -129,35 +139,81 @@ elif BACKEND == "assemblyai":
     VOICES_FEMALE, VOICES_MALE, DEFAULT_VOICE = (
         ASSEMBLYAI_VOICES_FEMALE, ASSEMBLYAI_VOICES_MALE, ASSEMBLYAI_DEFAULT_VOICE)
 else:
-    VOICES_FEMALE, VOICES_MALE, DEFAULT_VOICE = (
-        GEMINI_VOICES_FEMALE, GEMINI_VOICES_MALE, GEMINI_DEFAULT_VOICE)
-VALID_VOICES = frozenset(VOICES_FEMALE + VOICES_MALE)
-
-# Gemini Flash TTS responses degrade in latency past this point and may
-# truncate. Bigger blocks should be chunked by the caller; the narration
-# path naturally chunks at block flush.
-MAX_TEXT_CHARS = 2000
-
-# Style direction sent ahead of the text: Gemini TTS follows natural-language
-# delivery instructions and does not read them aloud.
-STYLE_PROMPT = (
-    "Read the following aloud as a seasoned fireside storyteller: warm, unhurried "
-    "and atmospheric, with natural pauses at commas and full stops, quieter and "
-    "slower for tender or eerie moments, a little livelier in action, and give "
-    "quoted characters a light touch of their own voice:\n\n"
-)
-
-# Models that speak the style direction instead of following it.
-_NO_STYLE_PREFIXES = ("gemini-3.8",)
+    VOICES_FEMALE, VOICES_MALE = GEMINI_VOICES_FEMALE, GEMINI_VOICES_MALE
+if BACKEND != "gemini":
+    VALID_VOICES = frozenset(VOICES_FEMALE + VOICES_MALE)
 
 
-def style_for(model: str) -> str:
-    return "" if model.startswith(_NO_STYLE_PREFIXES) else STYLE_PROMPT
+# ── Clip cache ──────────────────────────────────────────────────────────────
+
+DEFAULT_CACHE_MB = 200   # fork: upstream's default is 64
 
 
-# Request timeout — Gemini Flash TTS typical latency is 1-3s; we give it
-# substantial headroom for cold-start or transient slowness.
-DEFAULT_TIMEOUT = 30.0
+def cache_dir() -> Path:
+    raw = os.environ.get("DND_TTS_CACHE_DIR", "").strip()
+    if raw:
+        return Path(raw).expanduser()
+    return Path.home() / ".cache" / "claude-dnd" / "tts"
+
+
+def _cache_limit_bytes() -> int:
+    try:
+        mb = float(os.environ.get("DND_TTS_CACHE_MB", DEFAULT_CACHE_MB))
+    except ValueError:
+        mb = DEFAULT_CACHE_MB
+    return max(0, int(mb * 1024 * 1024))
+
+
+def cache_key(voice: str, text: str, model: str = GEMINI_TTS_MODEL) -> str:
+    """Hash of everything that changes the audio. The text is never a filename."""
+    h = hashlib.sha256()
+    for part in (voice, model, text):
+        h.update(part.encode("utf-8"))
+        h.update(b"\0")
+    return h.hexdigest()
+
+
+def cache_get(key: str) -> Optional[bytes]:
+    if _cache_limit_bytes() <= 0:
+        return None
+    p = cache_dir() / f"{key}.pcm"
+    try:
+        data = p.read_bytes()
+    except OSError:
+        return None
+    if not data:
+        return None
+    try:
+        os.utime(p, None)   # mark as recently played, for eviction order
+    except OSError:
+        pass
+    return data
+
+
+def cache_put(key: str, pcm: bytes) -> None:
+    """Store a clip, then evict least-recently-played clips over the bound.
+
+    Best effort: a cache that cannot be written costs a re-synthesis later,
+    never the narration now.
+    """
+    limit = _cache_limit_bytes()
+    if limit <= 0 or not pcm or len(pcm) > limit:
+        return
+    d = cache_dir()
+    try:
+        d.mkdir(parents=True, exist_ok=True)
+        tmp = d / f"{key}.tmp"
+        tmp.write_bytes(pcm)
+        os.replace(tmp, d / f"{key}.pcm")
+        clips = sorted(d.glob("*.pcm"), key=lambda f: f.stat().st_mtime)
+        total = sum(f.stat().st_size for f in clips)
+        for f in clips:
+            if total <= limit:
+                break
+            total -= f.stat().st_size
+            f.unlink()
+    except OSError:
+        pass
 
 
 # ── Key resolution ──────────────────────────────────────────────────────────
@@ -180,7 +236,7 @@ def key_source() -> str:
     """Return a human description of where the key came from, for diagnostics.
 
     Used by the verify path and the /dnd load surface — does not return the key.
-    The Kokoro backend needs no key, so it is never "unset"; AssemblyAI says
+    Fork: Kokoro needs no key, so it is never "unset"; AssemblyAI says
     "assemblyai: env" / "assemblyai: file" / "assemblyai: unset".
     """
     if BACKEND == "kokoro":
@@ -197,7 +253,7 @@ def key_source() -> str:
 
 
 def key_missing() -> bool:
-    """True when the active backend needs a key and none is configured."""
+    """Fork: True when the active backend needs a key and none is configured."""
     return key_source().endswith("unset")
 
 
@@ -206,14 +262,14 @@ def key_missing() -> bool:
 class TtsError(Exception):
     """Raised by synthesize_strict; caught by synthesize to fail silently.
 
-    .kind is "quota" when every model was quota-exhausted (AssemblyAI: HTTP
-    402/429 or the daily cap), "down" when the Kokoro server or AssemblyAI
-    can't be reached, else "error". AssemblyAI errors also carry .reason (the
-    short X-TTS-Reason the phone shows) and .status (the HTTP status /tts
-    answers with); neither ever contains the key.
+    Fork: .kind is "down" when the Kokoro server or AssemblyAI can't be
+    reached, "quota" for AssemblyAI's HTTP 402/429 and its daily cap, else
+    "error" (every Gemini failure). AssemblyAI errors also carry .reason (the
+    short X-TTS-Reason the phone shows), .status (the HTTP status /tts answers
+    with) and .retry_after; none of them ever contains the key.
     """
 
-    def __init__(self, msg: str, kind: str = "error", retry_after: int = 0,
+    def __init__(self, msg: str = "", kind: str = "error", retry_after: int = 0,
                  reason: str = "", status: int = 502):
         super().__init__(msg)
         self.kind = kind
@@ -222,70 +278,140 @@ class TtsError(Exception):
         self.status = status
 
 
-# model -> unix time until which it is known to be quota-exhausted
-_cooldown: dict[str, float] = {}
-_cooldown_lock = threading.Lock()
-# last model that produced audio (diagnostics / X-Audio-Model header)
-last_model: str = ""
+def _as_pcm(audio: bytes) -> bytes:
+    """Raw L16 PCM from what the API returned.
+
+    The 2.5 preview model returned bare PCM; the 3.8 models return a complete
+    WAV file on unary requests. The player and the clip cache both expect
+    bare 24 kHz mono 16-bit PCM, so a WAV is unwrapped to its data chunk and
+    any other format is refused rather than played as noise.
+    """
+    if audio[:4] != b"RIFF" or audio[8:12] != b"WAVE":
+        return audio
+    pos, fmt_ok = 12, False
+    while pos + 8 <= len(audio):
+        cid = audio[pos:pos + 4]
+        size = int.from_bytes(audio[pos + 4:pos + 8], "little")
+        body = audio[pos + 8:pos + 8 + size]
+        if cid == b"fmt ":
+            fmt, channels = (int.from_bytes(body[i:i + 2], "little") for i in (0, 2))
+            rate = int.from_bytes(body[4:8], "little")
+            bits = int.from_bytes(body[14:16], "little")
+            if (fmt, channels, rate, bits) != (1, 1, 24000, 16):
+                raise TtsError(f"unexpected wav format {fmt}/{channels}ch/{rate}Hz/{bits}bit")
+            fmt_ok = True
+        elif cid == b"data":
+            if not fmt_ok:
+                raise TtsError("wav data before fmt")
+            return body
+        pos += 8 + size + (size & 1)
+    raise TtsError("wav without a data chunk")
 
 
-def _cache_dir() -> Path:
-    raw = os.environ.get("DND_TTS_CACHE_DIR", "").strip()
-    if raw:
-        d = Path(raw).expanduser()
-    else:
+def synthesize_strict(
+    text: str,
+    voice: str = DEFAULT_VOICE,
+    timeout: float = DEFAULT_TIMEOUT,
+    use_cache: bool = True,
+) -> bytes:
+    """Call Gemini Flash TTS and return raw L16 PCM bytes (24 kHz mono).
+
+    Raises TtsError for any failure. Use synthesize() for the silent-fail path.
+    """
+    if BACKEND != "gemini":   # fork: Kokoro and AssemblyAI, see synthesize_info
+        return synthesize_info(text, voice, timeout, use_cache)[0]
+
+    key = _get_api_key()
+    if not key:
+        raise TtsError("no api key configured")
+
+    text = (text or "").strip()
+    if not text:
+        raise TtsError("empty text")
+    if len(text) > MAX_TEXT_CHARS:
+        text = text[:MAX_TEXT_CHARS]
+
+    if voice not in VALID_VOICES:
+        voice = DEFAULT_VOICE
+
+    key_hash = cache_key(voice, text)
+    cached = cache_get(key_hash) if use_cache else None
+    if cached is not None:
+        return cached
+
+    body = {
+        "contents": [{"role": "user", "parts": [{"text": text}]}],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {
+                "voiceConfig": {
+                    "prebuiltVoiceConfig": {"voiceName": voice}
+                }
+            },
+        },
+    }
+    body_bytes = json.dumps(body).encode("utf-8")
+
+    req = urllib.request.Request(
+        GEMINI_TTS_URL,
+        data=body_bytes,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    # The key goes in a header, not in the URL as ?key=: URLs are written to
+    # proxy and server access logs and show up in error reports, while
+    # request headers normally are not logged. Unredirected, because urllib
+    # copies ordinary headers to wherever a 30x redirect points.
+    req.add_unredirected_header("x-goog-api-key", key)
+
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            if resp.status != 200:
+                raise TtsError(f"http {resp.status}")
+            raw = resp.read()
+    except urllib.error.HTTPError as e:
+        snippet = ""
         try:
-            from runtime_paths import RT  # display/runtime_paths.py
-            d = Path(RT) / "tts-cache"
+            snippet = e.read().decode("utf-8", errors="replace")[:200]
         except Exception:
-            d = Path(__file__).resolve().parent / ".tts-cache"
-    d.mkdir(parents=True, exist_ok=True)
-    return d
+            pass
+        raise TtsError(f"http {e.code}: {snippet}") from e
+    except urllib.error.URLError as e:
+        raise TtsError(f"network: {e.reason}") from e
+    except Exception as e:
+        raise TtsError(f"unexpected: {e}") from e
 
-
-def _cache_key(model: str, voice: str, text: str) -> str:
-    h = hashlib.sha256()
-    for part in (model, voice, style_for(model), text):
-        h.update(part.encode("utf-8"))
-        h.update(b"\x00")
-    return h.hexdigest()
-
-
-def cache_get(model: str, voice: str, text: str) -> Optional[bytes]:
     try:
-        f = _cache_dir() / f"{_cache_key(model, voice, text)}.pcm"
-        if f.exists():
-            data = f.read_bytes()
-            try:
-                os.utime(f)   # LRU touch
-            except OSError:
-                pass
-            return data or None
-    except OSError:
-        pass
-    return None
+        data = json.loads(raw)
+        b64 = data["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]
+    except (json.JSONDecodeError, KeyError, IndexError, TypeError) as e:
+        raise TtsError(f"bad response shape: {e}") from e
 
-
-def _cache_put(model: str, voice: str, text: str, pcm: bytes) -> None:
     try:
-        d = _cache_dir()
-        tmp = d / f".{os.getpid()}.{threading.get_ident()}.tmp"
-        tmp.write_bytes(pcm)
-        os.replace(tmp, d / f"{_cache_key(model, voice, text)}.pcm")
-        files = [(f.stat().st_mtime, f.stat().st_size, f) for f in d.glob("*.pcm")]
-        total = sum(sz for _, sz, _ in files)
-        if total > CACHE_MAX_BYTES:
-            for _, sz, f in sorted(files):   # oldest first
-                try:
-                    f.unlink()
-                except OSError:
-                    pass
-                total -= sz
-                if total <= CACHE_MAX_BYTES * 0.8:
-                    break
-    except OSError:
-        pass
+        pcm = _as_pcm(base64.b64decode(b64))
+    except TtsError:
+        raise
+    except Exception as e:
+        raise TtsError(f"bad base64: {e}") from e
 
+    if not pcm:
+        raise TtsError("empty pcm payload")
+    cache_put(key_hash, pcm)
+    return pcm
+
+
+def synthesize(text: str, voice: str = DEFAULT_VOICE) -> Optional[bytes]:
+    """Silent-fail wrapper. Returns L16 PCM bytes or None on any failure."""
+    try:
+        return synthesize_strict(text, voice)
+    except TtsError:
+        return None
+
+
+# ── Fork: Kokoro and AssemblyAI backends ────────────────────────────────────
+#
+# Reached through synthesize_info (which /tts calls) and, for these two
+# backends, through synthesize_strict. Nothing here runs for Gemini.
 
 def _resample_mono16(pcm: bytes, src_rate: int, channels: int) -> bytes:
     """Downmix to mono and resample 16-bit PCM to SAMPLE_RATE (linear)."""
@@ -315,7 +441,7 @@ def _resample_mono16(pcm: bytes, src_rate: int, channels: int) -> bytes:
 
 
 def _to_l16_24k(mime: str, blob: bytes) -> bytes:
-    """Normalise Gemini audio (audio/L16;rate=N or audio/wav) to L16 mono 24 kHz."""
+    """Normalise AssemblyAI audio (audio/L16;rate=N or audio/wav) to L16 mono 24 kHz."""
     mime = (mime or "").lower()
     if blob[:4] == b"RIFF" and blob[8:12] == b"WAVE":
         pos, fmt, data = 12, None, None
@@ -341,90 +467,10 @@ def _to_l16_24k(mime: str, blob: bytes) -> bytes:
         rate = int(m.group(1)) if m else SAMPLE_RATE
         m = re.search(r"channels=(\d+)", mime)
         ch = int(m.group(1)) if m else 1
-        # audio/L16 is big-endian by RFC, but Gemini sends little-endian
-        # (the app has always played it as LE), so pass through unchanged.
+        # Little-endian, as asked for in the request (encoding pcm_s16le).
         return blob if (rate == SAMPLE_RATE and ch == 1) else _resample_mono16(blob, rate, ch)
     raise TtsError(f"unsupported audio mime {mime}")
 
-
-def _retry_delay(err_json: dict) -> int:
-    for det in err_json.get("details", []) or []:
-        rd = det.get("retryDelay")
-        if rd:
-            try:
-                return int(float(str(rd).rstrip("s")))
-            except ValueError:
-                pass
-    return 60
-
-
-def _call_model(model: str, key: str, text: str, voice: str, timeout: float) -> bytes:
-    body = {
-        "contents": [{"role": "user", "parts": [{"text": style_for(model) + text}]}],
-        "generationConfig": {
-            "responseModalities": ["AUDIO"],
-            "speechConfig": {
-                "voiceConfig": {
-                    "prebuiltVoiceConfig": {"voiceName": voice}
-                }
-            },
-        },
-    }
-    req = urllib.request.Request(
-        f"{_GEMINI_BASE}{model}:generateContent",
-        data=json.dumps(body).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    # The key goes in a header, not in the URL as ?key=: URLs are written to
-    # proxy and server access logs and show up in error reports, while
-    # request headers normally are not logged. Unredirected, because urllib
-    # copies ordinary headers to wherever a 30x redirect points.
-    req.add_unredirected_header("x-goog-api-key", key)
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            if resp.status != 200:
-                raise TtsError(f"{model}: http {resp.status}")
-            raw = resp.read()
-    except urllib.error.HTTPError as e:
-        txt = ""
-        try:
-            txt = e.read().decode("utf-8", errors="replace")
-        except Exception:
-            pass
-        if e.code == 429:
-            delay = 60
-            try:
-                delay = _retry_delay(json.loads(txt).get("error", {}))
-            except Exception:
-                pass
-            with _cooldown_lock:
-                _cooldown[model] = time.time() + delay
-            raise TtsError(f"{model}: quota exhausted (retry in {delay}s)",
-                           kind="quota", retry_after=delay) from e
-        raise TtsError(f"{model}: http {e.code}: {txt[:200].replace(key, '***')}") from e
-    except urllib.error.URLError as e:
-        raise TtsError(f"network: {e.reason}") from e
-    except TtsError:
-        raise
-    except Exception as e:
-        raise TtsError(f"{model}: unexpected: {e}") from e
-
-    try:
-        data = json.loads(raw)
-        part = data["candidates"][0]["content"]["parts"][0]["inlineData"]
-        blob = base64.b64decode(part["data"])
-    except Exception as e:
-        raise TtsError(f"{model}: bad response shape: {e}") from e
-    if not blob:
-        raise TtsError(f"{model}: empty audio payload")
-    pcm = _to_l16_24k(part.get("mimeType", ""), blob)
-    if not pcm:
-        raise TtsError(f"{model}: empty pcm payload")
-    return pcm
-
-
-# ── Kokoro backend ──────────────────────────────────────────────────────────
 
 _pron_cache: dict[str, tuple[float, list[tuple[str, str, str]]]] = {}
 _PRON_HEAD = re.compile(r"^##\s+Pronunciation\s*$", re.MULTILINE)
@@ -523,8 +569,6 @@ def _kokoro_call(text: str, voice: str, timeout: float) -> bytes:
     return pcm
 
 
-# ── AssemblyAI backend ──────────────────────────────────────────────────────
-
 def _assemblyai_key() -> tuple[Optional[str], str]:
     """(key, where it came from): env ASSEMBLYAI_API_KEY, then the key file.
 
@@ -546,8 +590,15 @@ def _today() -> str:
 
 
 def _usage_path() -> Path:
-    # .runtime/tts-usage.json: next to the cache directory
-    return _cache_dir().parent / "tts-usage.json"
+    """tts-usage.json: in the runtime folder, or beside a moved cache."""
+    raw = os.environ.get("DND_TTS_CACHE_DIR", "").strip()
+    if raw:
+        return Path(raw).expanduser().parent / "tts-usage.json"
+    try:
+        from runtime_paths import RT  # display/runtime_paths.py
+        return Path(RT) / "tts-usage.json"
+    except Exception:
+        return Path(__file__).resolve().parent / "tts-usage.json"
 
 
 def _usage_read(path: Path) -> dict:
@@ -590,6 +641,7 @@ def _usage_add(chars: int) -> int:
         total = 0
         try:
             path = _usage_path()
+            path.parent.mkdir(parents=True, exist_ok=True)
             if fcntl is not None:
                 lock = open(path.with_name(path.name + ".lock"), "a", encoding="utf-8")
                 fcntl.flock(lock, fcntl.LOCK_EX)
@@ -746,16 +798,6 @@ def kokoro_health(timeout: float = 2.0) -> Optional[dict]:
         return None
 
 
-def synthesize_strict(
-    text: str,
-    voice: str = DEFAULT_VOICE,
-    timeout: float = DEFAULT_TIMEOUT,
-    use_cache: bool = True,
-) -> bytes:
-    """Return raw L16 PCM bytes (24 kHz mono), from cache or Gemini."""
-    return synthesize_info(text, voice, timeout, use_cache)[0]
-
-
 def synthesize_info(
     text: str,
     voice: str = DEFAULT_VOICE,
@@ -763,7 +805,7 @@ def synthesize_info(
     use_cache: bool = True,
     pron_file=None,
 ) -> tuple[bytes, str, bool]:
-    """Like synthesize_strict but returns (pcm, model, from_cache).
+    """Like synthesize_strict, but returns (pcm, model, from_cache) for /tts.
 
     kokoro: applies pron_file's pronunciation table, then cache → server.
     Raises TtsError(kind="down") if the server can't be reached.
@@ -771,10 +813,19 @@ def synthesize_info(
     daily cap → API. A cache hit makes no call and ignores the cap. Raises
     TtsError with .reason/.status set (kind "quota" for 402/429/cap, "down"
     when unreachable).
-    gemini: tries GEMINI_TTS_MODELS in order, skipping quota-exhausted ones.
-    Raises TtsError (kind="quota" if all models are out of quota).
+    gemini: upstream's synthesize_strict, as it is; pron_file is not used.
+
+    The cache key is upstream's cache_key(voice, text, model), with the backend
+    in the model's place and the text as it is sent: editing the pronunciation
+    table changes the key, so old audio is not replayed.
     """
-    global last_model
+    if BACKEND == "gemini":
+        sent = (text or "").strip()[:MAX_TEXT_CHARS]
+        v = voice if voice in VALID_VOICES else DEFAULT_VOICE
+        cached = bool(use_cache and sent and _get_api_key()
+                      and cache_get(cache_key(v, sent)) is not None)
+        return synthesize_strict(text, voice, timeout, use_cache), GEMINI_TTS_MODEL, cached
+
     text = (text or "").strip()
     if not text:
         raise TtsError("empty text")
@@ -784,13 +835,11 @@ def synthesize_info(
         voice = DEFAULT_VOICE
 
     if BACKEND == "assemblyai":
-        # The cache key is (backend, voice, text as sent), like Kokoro's.
         text = apply_respelling(text, pron_file)
-        if use_cache:
-            hit = cache_get("assemblyai", voice, text)
-            if hit:
-                last_model = "assemblyai (cache)"
-                return hit, "assemblyai", True
+        key_hash = cache_key(voice, text, f"assemblyai/{ASSEMBLYAI_MODEL}")
+        cached = cache_get(key_hash) if use_cache else None
+        if cached is not None:
+            return cached, "assemblyai", True
         key = _assemblyai_key()[0]
         if not key:
             raise TtsError("AssemblyAI key missing", reason="assemblyai key missing",
@@ -802,70 +851,19 @@ def synthesize_info(
             e.reason = e.reason or "assemblyai error"   # e.g. a malformed WAV
             raise
         _usage_add(billed)
-        last_model = "assemblyai"
         if use_cache:
-            _cache_put("assemblyai", voice, text, pcm)
+            cache_put(key_hash, pcm)
         return pcm, "assemblyai", False
 
-    if BACKEND == "kokoro":
-        # The cache key is (backend, voice, transformed text): editing the
-        # pronunciation table changes the key, so old audio is not reused.
-        text = apply_pronunciation(text, pron_file)
-        if use_cache:
-            hit = cache_get("kokoro", voice, text)
-            if hit:
-                last_model = "kokoro (cache)"
-                return hit, "kokoro", True
-        pcm = _kokoro_call(text, voice, max(timeout, KOKORO_TIMEOUT))
-        last_model = "kokoro"
-        if use_cache:
-            _cache_put("kokoro", voice, text, pcm)
-        return pcm, "kokoro", False
-
+    text = apply_pronunciation(text, pron_file)
+    key_hash = cache_key(voice, text, "kokoro")
+    cached = cache_get(key_hash) if use_cache else None
+    if cached is not None:
+        return cached, "kokoro", True
+    pcm = _kokoro_call(text, voice, max(timeout, KOKORO_TIMEOUT))
     if use_cache:
-        for model in GEMINI_TTS_MODELS:
-            hit = cache_get(model, voice, text)
-            if hit:
-                last_model = f"{model} (cache)"
-                return hit, model, True
-
-    key = _get_api_key()
-    if not key:
-        raise TtsError("no api key configured")
-
-    errors: list[TtsError] = []
-    now = time.time()
-    for model in GEMINI_TTS_MODELS:
-        with _cooldown_lock:
-            until = _cooldown.get(model, 0)
-        if until > now:
-            errors.append(TtsError(f"{model}: quota cooldown", kind="quota",
-                                   retry_after=int(until - now)))
-            continue
-        try:
-            pcm = _call_model(model, key, text, voice, timeout)
-        except TtsError as e:
-            errors.append(e)
-            if str(e).startswith("network:"):
-                break   # no point trying other models offline
-            continue
-        last_model = model
-        if use_cache:
-            _cache_put(model, voice, text, pcm)
-        return pcm, model, False
-
-    if errors and all(e.kind == "quota" for e in errors):
-        raise TtsError("all TTS models out of quota", kind="quota",
-                       retry_after=min(e.retry_after for e in errors))
-    raise TtsError("; ".join(str(e) for e in errors) or "no model available")
-
-
-def synthesize(text: str, voice: str = DEFAULT_VOICE) -> Optional[bytes]:
-    """Silent-fail wrapper. Returns L16 PCM bytes or None on any failure."""
-    try:
-        return synthesize_strict(text, voice)
-    except TtsError:
-        return None
+        cache_put(key_hash, pcm)
+    return pcm, "kokoro", False
 
 
 # ── CLI for verification ────────────────────────────────────────────────────
@@ -875,7 +873,8 @@ def _cli() -> int:
     import sys
 
     p = argparse.ArgumentParser(
-        description="Verify the TTS setup (DND_TTS_BACKEND: kokoro | assemblyai | gemini) for the DnD display companion.",
+        description="Verify the TTS setup (DND_TTS_BACKEND: kokoro | assemblyai | gemini) "
+                    "for the DnD display companion.",
     )
     p.add_argument(
         "--test", action="store_true",
@@ -912,7 +911,7 @@ def _cli() -> int:
     if BACKEND == "assemblyai":
         print(f"Used today: {usage_today()} of {daily_cap() or 'unlimited'} characters")
     if BACKEND == "gemini":
-        print(f"Models (in order): {', '.join(GEMINI_TTS_MODELS)}")
+        print(f"Model: {GEMINI_TTS_MODEL}")
     print(f"Voice: {args.voice}")
     print(f"Text:  {args.text!r}")
     print("Calling TTS…")
@@ -923,7 +922,7 @@ def _cli() -> int:
         print(f"  FAIL ({e.kind}): {e}")
         return 1
 
-    print(f"  OK via {last_model} — {len(pcm)} bytes of L16 PCM (24 kHz mono).")
+    print(f"  OK — received {len(pcm)} bytes of L16 PCM (24 kHz mono).")
 
     if args.speak:
         import struct

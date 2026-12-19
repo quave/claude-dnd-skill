@@ -7479,13 +7479,10 @@ let _ttsFailNoteAt = 0;
 let _ttsLastFailAt = 0;     // when a /tts request last failed (auto-narrate reads it)
 
 // Tell the user once in a while why the voice sounds robotic instead of
-// falling back silently. reason: 'quota' | 'rate' | 'upstream' | 'network'.
-function _ttsNoteFallback(btn, reason, retryAfter) {
+// falling back silently. reason: 'rate' | 'upstream' | 'not configured' | 'network'.
+function _ttsNoteFallback(btn, reason) {
   let msg;
-  if (reason === 'quota') {
-    const h = retryAfter ? Math.ceil(retryAfter / 3600) : 0;
-    msg = 'Natural voice unavailable (Gemini quota used up' + (h ? ', resets in ~' + h + 'h' : '') + ') \u2014 using browser voice';
-  } else if (reason === 'rate') {
+  if (reason === 'rate') {
     msg = 'Natural voice rate-limited \u2014 using browser voice';
   } else {
     msg = 'Natural voice unavailable (' + reason + ') \u2014 using browser voice';
@@ -7771,7 +7768,7 @@ async function _ttsPlayBlock(btn, blockEl, opts) {
       // Anything else (429, 502, a dropped connection) is transient: fall
       // back for this block and try the server again on the next one.
       if (err.message === 'TTS 503') _ttsServerOk = false;
-      _ttsNoteFallback(btn, err.ttsReason || 'network', err.retryAfter);
+      _ttsNoteFallback(btn, err.ttsReason || 'network');
       _ttsBrowserSpeak(btn, text);
       return true;
     }
