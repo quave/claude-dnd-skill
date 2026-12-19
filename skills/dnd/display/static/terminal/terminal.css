@@ -247,6 +247,9 @@
 :root[data-skin="terminal"] .tm-table th,
 :root[data-skin="terminal"] .tm-table td { border: 1px solid var(--t-border); padding: .15em .8ch; text-align: left; vertical-align: top; }
 :root[data-skin="terminal"] .tm-table th { color: var(--t-blue); font-weight: 600; white-space: nowrap; background: color-mix(in srgb, var(--t-bg-hl) 55%, transparent); }
+/* Names column (first column) is never narrower than 100px */
+:root[data-skin="terminal"] .tm-table th:first-child,
+:root[data-skin="terminal"] .tm-table td:first-child { min-width: 100px; box-sizing: border-box; }
 :root[data-skin="terminal"] .tm-flash { animation: tm-flash 1.8s ease-out; }
 @keyframes tm-flash { 0% { background: var(--t-sel); } 100% { background: transparent; } }
 :root[data-skin="terminal"] .tm-empty { color: var(--t-comment); padding: 1em 1.2em; }

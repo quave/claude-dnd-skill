@@ -2720,8 +2720,10 @@ def get_journal():
 
     The journal is the player-safe notes file kept in the campaign folder
     (e.g. "Sylvaren's notes.md") — any top-level *notes*.md file. When there
-    are several, the most recently modified wins. Returns text/markdown; the
-    browser renders it with the same minimal renderer as the Sheet tab.
+    are several, the most recently modified wins. With none, the newest
+    journal/<name>-notes.md (upstream's place for them) is served instead.
+    Returns text/markdown; the browser renders it with the same minimal
+    renderer as the Sheet tab.
     """
     if not _token_ok():
         return "Forbidden", 403
@@ -2742,7 +2744,7 @@ def get_journal():
     except Exception:
         notes = []
     if not notes:
-        return f"No journal found in campaign '{camp}'", 404
+        return _journal_from_folder(camp, camp_dir)
 
     path = max(notes, key=lambda p: p.stat().st_mtime)
     try:
@@ -2752,6 +2754,36 @@ def get_journal():
     resp = Response(body, mimetype="text/markdown")
     resp.headers["X-Journal-Title"] = re.sub(r"[^\x20-\x7E]", "", path.stem)[:80]
     resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+def _journal_from_folder(camp, camp_dir):
+    """Fork: the newest journal/<name>-notes.md, for the clients that ask
+    /journal for no character (the TV Journal panel, the terminal skin's
+    notes.md, a phone bound to no character). Listed without following a
+    link, then read by _serve_journal_file like /journal/notes/<character>:
+    no link, hidden parts (%% … %%) stripped. 404 when there is none."""
+    if not _journal_access_ok():
+        return "Forbidden", 403
+    folder = os.path.join(str(camp_dir), "journal")
+    found = []
+    try:
+        if not _is_link_stat(os.lstat(folder)):
+            with os.scandir(folder) as entries:
+                for e in entries:
+                    if (e.name.endswith("-notes.md") and _journal_file_ok(e.name)
+                            and e.is_file(follow_symlinks=False)):
+                        found.append((e.stat(follow_symlinks=False).st_mtime, e.name))
+    except (OSError, ValueError):
+        found = []
+    missing = f"No journal found in campaign '{camp}'"
+    if not found:
+        return missing, 404
+    name = max(found)[1]
+    resp = _serve_journal_file([name], missing)
+    if isinstance(resp, Response):
+        who = name[:-len("-notes.md")].replace("-", " ").replace("_", " ").strip().title()
+        resp.headers["X-Journal-Title"] = re.sub(r"[^\x20-\x7E]", "", f"{who}'s notes")[:80]
     return resp
 
 

@@ -1900,6 +1900,8 @@
                                        border-bottom: 1px solid rgba(180,140,60,0.18); }
   #journal-body th { color: #e2c47a; font-weight: normal; font-family: 'Cinzel', serif; font-size: 12px; letter-spacing: 1px; }
   #journal-body td:first-child { white-space: nowrap; }
+  /* Names column (first column) is never narrower than 100px, in every skin and on the phone */
+  #journal-body th:first-child, #journal-body td:first-child { min-width: 100px; box-sizing: border-box; }
   @media (max-width: 640px) { #journal-body td:first-child { white-space: normal; } }
 
   /* ── Device approval cards ── */
@@ -2447,6 +2449,8 @@
   /* An Obsidian [[wikilink]] renders as its label in plain text (_renderMarkdown):
      a dotted underline marks it as the name of another note, but it is never a link. */
   .wl { text-decoration: underline dotted rgba(220,185,100,0.55); text-underline-offset: 3px; }
+  /* Names column (first column) is never narrower than 100px */
+  body.input-only :is(#cp-body, #np-body, #ns-body) :is(th, td):first-child { min-width: 100px; box-sizing: border-box; }
 
   /* Notification dot on the Roll tab when an unresolved DM request targets us. */
   body.input-only .dp-tab.has-request::after {
