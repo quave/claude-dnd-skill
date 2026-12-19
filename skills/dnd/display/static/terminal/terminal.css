@@ -94,7 +94,9 @@
   position: fixed;
   inset: 0 0 var(--t-status-h) 0;
   display: grid;
-  grid-template-columns: 20% 40% 40%;
+  /* 20% / 40% / 40% of what the two gaps leave (percentages of the whole
+     width pushed the log 8px past the screen's right edge) */
+  grid-template-columns: minmax(0, 2fr) minmax(0, 4fr) minmax(0, 4fr);
   gap: 8px;
   padding: 12px 8px 8px;
   box-sizing: border-box;

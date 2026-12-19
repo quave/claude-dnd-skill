@@ -30,10 +30,17 @@
   window._SKINS = [
     { id: 'vellum',    label: 'Vellum'    },
     { id: 'editorial', label: 'Editorial' },
-    // Fork (pale-tithe): three-panel terminal layout; desktop view only, and
-    // switching to or from it reloads the page (it moves DOM around).
+  ];
+  // Fork (pale-tithe): skins that replace the page's layout with their own are
+  // listed apart. window._SKINS stays upstream's list, whose skins share one
+  // desktop geometry (clock, sidebar, reading column), and upstream's layout
+  // tests hold every skin in it to that. The Style menu offers both lists.
+  // Terminal: three panels; desktop view only, and switching to or from it
+  // reloads the page (it moves DOM around).
+  window._SKINS_OWN_LAYOUT = [
     { id: 'terminal',  label: 'Terminal', desktopOnly: true, reload: true },
   ];
+  window._allSkins = function () { return window._SKINS.concat(window._SKINS_OWN_LAYOUT); };
   // Phone view (?view=input, ?char=, ?character=): desktop-only skins fall back to vellum.
   window._isPhoneView = function () {
     try {
@@ -58,9 +65,9 @@
       // Local patch: ?skin=<id> picks (and remembers) a style; used to test a skin in a fresh browser.
       try { var qsSkin = new URLSearchParams(window.location.search).get('skin'); if (qsSkin) window.localStorage.setItem('dnd-skin', qsSkin); } catch (e) {}
       var skId = window.localStorage.getItem('dnd-skin');
-      var sk = null;
-      for (var i = 0; i < window._SKINS.length; i++) {
-        if (window._SKINS[i].id === skId) { sk = window._SKINS[i]; break; }
+      var sk = null, skins = window._allSkins();
+      for (var i = 0; i < skins.length; i++) {
+        if (skins[i].id === skId) { sk = skins[i]; break; }
       }
       if (sk && sk.desktopOnly && window._isPhoneView()) sk = null;
       if (sk) {
@@ -8142,7 +8149,7 @@ function _effectiveTheme(theme) {
   // data-skin to base AND data-variant to variant — kept in lockstep with the
   // anti-FOUC resolution above.
   (function _initSkinPicker() {
-    const _SKINS = window._SKINS;
+    const _SKINS = window._allSkins();   // fork: upstream's skins and the fork's own-layout ones
     const root = document.documentElement;
 
     const _phoneView = window._isPhoneView && window._isPhoneView();

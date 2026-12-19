@@ -662,7 +662,7 @@
   const txt = id => (($(id) || {}).textContent || '').trim();
   const SETTINGS = [
     { k: 'style', get: () => ($('skin-select') || {}).value || 'terminal',
-      opts: () => (window._SKINS || []).map(s => s.id),
+      opts: () => (window._allSkins ? window._allSkins() : window._SKINS || []).map(s => s.id),
       set: v => { const s = $('skin-select'); if (s) { s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); } } },
     { k: 'theme', get: () => txt('theme-label').toLowerCase(), opts: () => ['dark', 'light', 'auto'],
       step: d => clickN($('theme-row'), d > 0 ? 1 : 2) },
@@ -882,6 +882,13 @@
         if (n.nodeType === 1 && n.classList.contains('dice-block')) transformDice(n);
       }));
     }).observe(logContent, { childList: true });
+    // A finished block gets its [▶] line after its last character scrolled
+    // into view, and here that line takes room of its own: follow it, unless
+    // the reader has scrolled back (scrollToBottom checks that).
+    new MutationObserver(muts => {
+      const bar = muts.some(mu => [...mu.addedNodes].some(n => n.nodeType === 1 && n.classList.contains('tts-bar')));
+      if (bar && typeof scrollToBottom === 'function') scrollToBottom();
+    }).observe(logContent, { childList: true, subtree: true });
   }
 
   // ── waiting spinner and messages ───────────────────────────────────────
