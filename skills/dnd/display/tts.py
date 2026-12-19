@@ -11,7 +11,7 @@ Setup walkthrough: docs/SKILL-tts.md.
 Synthesized clips are cached on disk, keyed by a hash of (voice, model,
 text), so replaying a block plays the saved clip instead of spending the
 user's Gemini quota on the same request again. The cache is bounded
-(DND_TTS_CACHE_MB, default 64) and evicts least-recently-played clips.
+(DND_TTS_CACHE_MB, default 200) and evicts least-recently-played clips.
 DND_TTS_CACHE_DIR moves it; DND_TTS_CACHE_MB=0 turns it off.
 
 Fork (pale-tithe)
@@ -200,11 +200,21 @@ def cache_put(key: str, pcm: bytes) -> None:
     if limit <= 0 or not pcm or len(pcm) > limit:
         return
     d = cache_dir()
+    # Fork: a temp name of this writer's own. Two devices playing the same
+    # uncached block write the same key at once, and with a shared name one
+    # rename could publish the other's half-written file.
+    tmp = d / f".{key}.{os.getpid()}.{threading.get_ident()}.tmp"
     try:
         d.mkdir(parents=True, exist_ok=True)
-        tmp = d / f"{key}.tmp"
-        tmp.write_bytes(pcm)
-        os.replace(tmp, d / f"{key}.pcm")
+        try:
+            tmp.write_bytes(pcm)
+            os.replace(tmp, d / f"{key}.pcm")
+        except OSError:
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+            raise
         clips = sorted(d.glob("*.pcm"), key=lambda f: f.stat().st_mtime)
         total = sum(f.stat().st_size for f in clips)
         for f in clips:
@@ -375,7 +385,8 @@ def synthesize_strict(
             snippet = e.read().decode("utf-8", errors="replace")[:200]
         except Exception:
             pass
-        raise TtsError(f"http {e.code}: {snippet}") from e
+        # Fork: an error body can echo the key back; never repeat it.
+        raise TtsError(f"http {e.code}: {snippet.replace(key, '***')}") from e
     except urllib.error.URLError as e:
         raise TtsError(f"network: {e.reason}") from e
     except Exception as e:

@@ -25,7 +25,7 @@ A local fork of [neuralinitiative/claude-dnd-skill](https://github.com/neuralini
 `data/dnd5e_srd_2024.json` is a build output (`scripts/build_srd.py`) that upstream does not track. It is copied in from the old install and ignored through `.git/info/exclude`.
 
 ### Decisions in the v2.7.0 merge
-- **TTS clip cache:** both sides added one. The fork keeps its own (covers Kokoro, the Gemini model fallback and AssemblyAI; it lives in `<runtime>/tts-cache` and was already filled). Upstream's Gemini-only `cache_dir/cache_key/cache_get/cache_put` block was dropped, because it reused the name `cache_get` with a different signature. `tests/test_tts_cache.py` is rewritten for the fork's API, with the same promises plus Kokoro cases.
+- **TTS clip cache** (superseded on 2026-12-19: the cache is upstream's now, see the v2.10.0 merge below): both sides added one. The fork kept its own (covers Kokoro, the Gemini model fallback and AssemblyAI; it lives in `<runtime>/tts-cache` and was already filled). Upstream's Gemini-only `cache_dir/cache_key/cache_get/cache_put` block was dropped, because it reused the name `cache_get` with a different signature. `tests/test_tts_cache.py` is rewritten for the fork's API, with the same promises plus Kokoro cases.
 - **Layer 4 stays** (until v2.9.0, which dropped it): upstream 2.7.0 still filters lines matching `Professional\b|Sonnet|…`, which once ate a real DM line. `tests/test_display_text.py::test_escape_residue_is_still_dropped` is skipped with that reason.
 
 ### Decisions in the v2.9.0 merge
@@ -58,7 +58,7 @@ The merge itself had no textual conflict. What follows reconciles the code, so t
 - **`tts.py` is upstream's file plus the fork's backends** (it was the fork's file with upstream's fixes patched in). The fork's code sits in two sections marked `Fork`: the backend switch with the voices, and the Kokoro and AssemblyAI backends with `synthesize_info`. Outside them the difference from upstream is a few lines (imports, `DEFAULT_CACHE_MB = 200`, `key_source`, `key_missing`, `TtsError`'s fields, a dispatch at the top of `synthesize_strict`, the CLI's messages).
   - **Kept as it was:** `DND_TTS_BACKEND` with `kokoro` as the default, the Kokoro call, AssemblyAI (key variable and key file, the daily cap, the usage count, `status()`, its error reasons), the voice lists, the `## Pronunciation` table, and every `X-TTS-Reason` that `/tts` gives for the two.
   - **Gemini is upstream's path:** one model (`GEMINI_TTS_MODEL`), `_as_pcm`. The fallback list (`GEMINI_TTS_MODELS`, `DND_TTS_MODELS`), the style prompt (`STYLE_PROMPT`, `style_for`), the per-model quota cooldown and `last_model` are gone. A Gemini 429 is now 502 `upstream` like any other Gemini failure, and the page falls back to the browser voice as before.
-  - **The cache is upstream's** (`cache_dir`, `cache_key`, `cache_get`, `cache_put`) for all three backends. The key is `cache_key(voice, text as sent, model)` with `kokoro` or `assemblyai/<model id>` in the model's place, so backends, voices and pronunciation edits stay apart. The default bound stays 200 MB (`DND_TTS_CACHE_MB`, now read on each call; `0` turns the cache off). The clips move from `<runtime>/tts-cache` to upstream's `~/.cache/claude-dnd/tts` (`DND_TTS_CACHE_DIR` still moves them); the old folder is not read any more and can be deleted. `tts-usage.json` stays where it was: the runtime folder, or beside the cache when `DND_TTS_CACHE_DIR` is set.
+  - **The cache is upstream's** (`cache_dir`, `cache_key`, `cache_get`, `cache_put`) for all three backends. The key is `cache_key(voice, text as sent, model)` with `kokoro` or `assemblyai/<model id>` in the model's place, so backends, voices and pronunciation edits stay apart. The default bound stays 200 MB (`DND_TTS_CACHE_MB`, now read on each call; `0` turns the cache off). The clips move from `<runtime>/tts-cache` to upstream's `~/.cache/claude-dnd/tts` (`DND_TTS_CACHE_DIR` still moves them); nothing reads the old `<runtime>/tts-cache` folder any more, so it can be deleted by hand (no code removes it). Two writers of one clip each use a temp file of their own (upstream's shares one name per clip), and a key echoed in a Gemini error body is masked, as in the fork's former code. `tts-usage.json` stays where it was: the runtime folder, or beside the cache when `DND_TTS_CACHE_DIR` is set.
   - **Tests:** `tests/test_tts_cache.py` is upstream's again. `tests/conftest.py` selects the Gemini backend for the suite unless `DND_TTS_BACKEND` is set, because upstream's tests import `tts.py` without choosing one. `tests/test_tts_fork_backends.py` pins the fork's behaviour (63 of its tests passed on the old `tts.py` too; the other 10 are the cache and Gemini changes above). The campaign repo's older `test_assemblyai_tts.py` (see Tests below) was written against the former `tts.py`; where it calls the old cache functions or the Gemini model list it needs the new names, and this file covers the same ground.
 - **Sheet speed tests (`test_character_sheet`, 7 with subtests): structure, not behaviour.** The fork showed speeds as upstream does, but its sheet union had moved the renderer out of `openSheet()` into `_fillSheet()`, and upstream's test runs `openSheet()` alone. `openSheet(name)` is upstream's function again (it renders the whole sheet), with one fork line: `_fillSheet(name, el)` sets `openSheet.into` to render into the phone's Sheet tab without opening the modal. A party card's click calls `_openSheetWithFile(name)`: the modal, then the character file. `tests/test_fork_sheet_union.py` covers both.
 - **The "New" pill's spacing (`test_phone_story_feed`, 1): deliberate, kept, hidden another way.** The compact phone area (`phone-compact`) hid the idle "Your move" hint with `display: none`, and upstream's test measures the pill's room from that element. The hint is now collapsed in place (no height, `visibility: hidden`, a negative margin for the gap it would add; the same for the empty queue), and the pill's top margin is worked out for this block's 4px gap. The phone looks the same, but for one pixel: the sections under the feed were 3px below it and are now the 4px of one gap. `tests/test_fork_phone_compact.py`.
@@ -69,7 +69,7 @@ The merge itself had no textual conflict. What follows reconciles the code, so t
 ```sh
 cd ~/proj/claude-dnd-skill
 uv run --no-project --python /opt/homebrew/bin/python3 --with pytest --with flask --with flask-cors --with pyyaml \
-  python -m pytest tests/ -q                       # 2026-12-19 (v2.10.0 merge, with Chrome): 966 passed, 8 skipped
+  python -m pytest tests/ -q                       # 2026-12-19 (v2.10.0 merge, with Chrome): 972 passed, 8 skipped
 # layer 5's own tests still live in the campaign repo; point them here:
 DND_DISPLAY_DIR=$PWD/skills/dnd/display uv run --no-project --python /opt/homebrew/bin/python3 \
   --with pytest --with flask --with flask-cors --with pyyaml python -B -m pytest -p no:cacheprovider \
@@ -77,13 +77,16 @@ DND_DISPLAY_DIR=$PWD/skills/dnd/display uv run --no-project --python /opt/homebr
 ```
 The 3 `StartUi` failures are in the test, not the code: it runs `start_ui.sh` with a temporary `HOME`, and since the cutover the script finds the plugin at `$HOME/proj/claude-dnd-skill`. Passing `DND_SKILL_DIR` in the test would fix it.
 
-**Keep the tests off the live table.** Run them with a scratch `DND_CAMPAIGN_ROOT`, `DND_RUNTIME_DIR` and `HOME` (keep `UV_CACHE_DIR` at the real cache) and skip `tests/test_send_stdin_socket.py`, which talks to port 5001. The `env` call needs `PATH="…"` quoted, because the inherited `PATH` has a space in it.
+**Keep the tests off the live table.** Run them with a scratch `DND_CAMPAIGN_ROOT`, `DND_RUNTIME_DIR` and `HOME` (`tests/conftest.py` already gives the suite its own clip cache and the Gemini backend, whatever the shell exports) (keep `UV_CACHE_DIR` at the real cache) and skip `tests/test_send_stdin_socket.py`, which talks to port 5001. The `env` call needs `PATH="…"` quoted, because the inherited `PATH` has a space in it.
 
 ## Smoke test without touching a live table
 Port 5001 is hardcoded in the app, `send.py`, `push_stats.py` and `autorun_wait.py`. `start-display.sh` runs `pkill -9 -f dnd-display-app.py`, which kills a live display. So a smoke test runs the app in-process on another port, against a scratch copy of the campaign, and uses `curl` instead of the client scripts:
 
 ```python
-# run_app.py: DND_CAMPAIGN_ROOT=<scratch root> DND_RUNTIME_DIR=<scratch root>/.runtime python3 run_app.py
+# run_app.py: DND_CAMPAIGN_ROOT=<scratch root> DND_RUNTIME_DIR=<scratch root>/.runtime \
+#             DND_TTS_CACHE_DIR=<scratch root>/tts-cache python3 run_app.py
+# DND_TTS_CACHE_DIR matters: the default clip cache, ~/.cache/claude-dnd/tts, is the live table's,
+# and a scratch run with a small DND_TTS_CACHE_MB would evict its clips (AssemblyAI bills them again).
 import importlib.util, os, sys
 D = os.path.expanduser("~/proj/claude-dnd-skill/skills/dnd/display")
 sys.path.insert(0, D)

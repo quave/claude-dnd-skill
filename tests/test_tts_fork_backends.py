@@ -36,6 +36,7 @@ import shutil
 import struct
 import sys
 import tempfile
+import threading
 import unittest
 import urllib.error
 import urllib.request
@@ -549,6 +550,16 @@ class GeminiTests(_Scratch):
         self.assertEqual((again[0], again[2]), (PCM, True))
         self.assertEqual(len(self.sent), 1)
 
+    def test_a_key_echoed_in_an_error_body_is_not_repeated(self):
+        def echo(req, timeout=None):
+            raise urllib.error.HTTPError(req.full_url, 400, "Bad Request", email.message.Message(),
+                                         io.BytesIO(b'{"error": {"message": "API key test-key not valid"}}'))
+        with mock.patch.object(self.tts.urllib.request, "urlopen", echo):
+            with self.assertRaises(self.tts.TtsError) as cm:
+                self.tts.synthesize_strict("The door creaks open.", "Kore")
+        self.assertIn("http 400", str(cm.exception))
+        self.assertNotIn("test-key", str(cm.exception))
+
     def test_key_source_and_status(self):
         self.assertEqual(self.tts.key_source(), "env:DND_TTS_KEY")
         self.assertFalse(self.tts.key_missing())
@@ -596,6 +607,45 @@ class SharedCacheTests(_Scratch):
             self.tts.synthesize_strict("Second clip.")
         self.assertEqual(len(self.clips()), 1)
         self.assertFalse(old.exists())
+
+
+    def test_two_writers_of_one_clip_never_share_a_temp_file(self):
+        """Two devices playing the same uncached block synthesize it at the
+        same time. With one temp name per key, one writer's rename could
+        publish the other's half-written file: a clip cut short, cached."""
+        key = self.tts.cache_key("af_kore", "The lamp gutters.", "kokoro")
+        clips = {"a": b"\x01\x00" * 4000, "b": b"\x02\x00" * 4000}
+        both_written = threading.Barrier(2, timeout=20)
+        real_replace, sources, lock = os.replace, [], threading.Lock()
+
+        def replace(src, dst):
+            with lock:
+                sources.append(pathlib.Path(src).name)
+            both_written.wait()        # both temp files are complete before either is renamed
+            return real_replace(src, dst)
+
+        with mock.patch.dict(os.environ, {"DND_TTS_CACHE_MB": "1"}), \
+                mock.patch.object(self.tts.os, "replace", replace):
+            threads = [threading.Thread(target=self.tts.cache_put, args=(key, pcm)) for pcm in clips.values()]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join(30)
+        self.assertEqual(len(sources), 2)
+        self.assertEqual(len(set(sources)), 2, f"both writers used {sources[0]}")
+        self.assertIn(self.tts.cache_get(key), clips.values())
+        self.assertEqual([p.name for p in self.cache.iterdir()], [key + ".pcm"], "a temp file was left behind")
+
+    def test_a_failed_write_leaves_no_temp_file(self):
+        key = self.tts.cache_key("af_kore", "The lamp gutters.", "kokoro")
+
+        def full(src, dst):
+            raise OSError(28, "No space left on device")
+
+        with mock.patch.object(self.tts.os, "replace", full):
+            self.tts.cache_put(key, PCM)       # best effort: no exception
+        self.assertEqual(list(self.cache.iterdir()), [])
+        self.assertIsNone(self.tts.cache_get(key))
 
 
 # ── What /tts answers ───────────────────────────────────────────────────────
@@ -851,6 +901,18 @@ class GeminiRouteTests(_Route):
                 del os.environ["DND_TTS_KEY"]
                 self.assertEqual(self.post().status_code, 503)
         self.assertEqual(len(sent), 1)
+
+    def test_a_key_echoed_by_gemini_reaches_neither_the_answer_nor_the_log(self):
+        def echo(req, timeout=None):
+            raise urllib.error.HTTPError(req.full_url, 400, "Bad Request", email.message.Message(),
+                                         io.BytesIO(b'{"error": {"message": "API key test-key not valid"}}'))
+        log = io.StringIO()
+        with mock.patch.object(self.tts.urllib.request, "urlopen", echo), contextlib.redirect_stderr(log):
+            r = self.post()
+        self.assertEqual(r.status_code, 502)
+        self.assertIn("[tts] FAIL", log.getvalue())
+        self.assertNotIn("test-key", log.getvalue())
+        self.assertNotIn("test-key", r.get_data(as_text=True))
 
     def test_a_gemini_failure_is_an_upstream_error(self):
         def quota(req, timeout=None):
